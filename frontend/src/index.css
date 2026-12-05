@@ -1,0 +1,40 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+@import './styles/theme.css';
+
+/* `dark:` follows the Account setting, otherwise the device. The kiosk is always light. */
+@custom-variant dark {
+  &:where([data-theme=dark], [data-theme=dark] *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme=light]) *:not([data-layout=kiosk] *)) { @slot; }
+  }
+}
+
+@layer base {
+  body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); }
+  h1, h2, h3 { text-wrap: balance; }
+  button, [role='button'], a { -webkit-tap-highlight-color: transparent; }
+  button:not(:disabled), [role='button'] { cursor: pointer; }
+}
+
+@utility press {
+  transition: transform 180ms var(--ease-out-soft);
+  &:active { transform: scale(0.97); transition-duration: 60ms; }
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+@utility skeleton {
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.5) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@utility pulse-ring {
+  animation: pulse-ring 1.8s var(--ease-out-soft) infinite;
+}
+
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes shrink { from { width: 100%; } to { width: 0%; } }
+@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@keyframes pulse-ring { 0% { box-shadow: inset 0 0 0 3px var(--color-green), 0 0 0 0 rgb(20 102 60 / 0.35); } 70% { box-shadow: inset 0 0 0 3px var(--color-green), 0 0 0 8px rgb(20 102 60 / 0); } 100% { box-shadow: inset 0 0 0 3px var(--color-green), 0 0 0 0 rgb(20 102 60 / 0); } }

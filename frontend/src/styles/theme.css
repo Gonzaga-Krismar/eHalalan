@@ -1,0 +1,211 @@
+/* eHalalan v3 design tokens — Tailwind CSS v4.
+   Put this file at src/styles/theme.css and import it from src/index.css
+   right after `@import 'tailwindcss';`.
+   Utilities generated: bg-canvas, bg-tile, text-ink, text-ink-3, bg-green, text-green-dark,
+   bg-green-light, rounded-tile, shadow-float, font-sans, etc.
+
+   Font: put this line FIRST in src/index.css (CSS @import must come before everything):
+   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+   src/index.css order: font import → @import 'tailwindcss'; → @import './styles/theme.css'; */
+
+@theme {
+  /* Font */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Surfaces */
+  --color-canvas: #f2f2f4;
+  --color-tile: #ffffff;
+  --color-tile-sunk: #f7f7f9;
+  --color-field: #f2f2f4;
+  --color-hairline: #f0f0f3;
+
+  /* Text */
+  --color-ink: #1d1d1f;
+  --color-ink-2: #3a3a3f;
+  --color-ink-3: #6e6e73;      /* on white */
+  --color-ink-3-grey: #5e5e63; /* on the grey canvas */
+  --color-ink-4: #8e8e93;
+
+  /* Brand */
+  --color-green: #14663c;
+  --color-green-dark: #0d4a2b;
+  --color-green-light: #e6f2ea;
+  --color-green-mid: #7fb896;
+  --color-green-nav: #3f7a58;  /* inactive nav label */
+  --color-green-text: #14663c; /* green used as text or icon (see text-green below) */
+  --color-gold: #e3b23c;       /* logo dot + winner badge only */
+
+  /* States */
+  --color-info-bg: #e3ecf8;
+  --color-info-fg: #1f4f8a;
+  --color-warn-bg: #fff6e0;
+  --color-warn-fg: #5c3d00;
+  --color-warn-icon: #8a5a00;
+  --color-wait-bg: #fff1d1;
+  --color-wait-fg: #7a5200;
+  --color-danger-bg: #fdecea;
+  --color-danger-fg: #b42318;
+  --color-danger: #d92d20;
+  --color-success: #17703f;
+  --color-closed-bg: #f2f2f4;
+  --color-closed-fg: #3a3a3f;
+
+  /* Parties (always paired with the party name) */
+  --color-party-alpha: #14663c;
+  --color-party-beta: #1f4f8a;
+  --color-party-gamma: #7a3e9d;
+  --color-party-ind: #b07a00;
+
+  /* Radius */
+  --radius-tile: 26px;
+  --radius-card: 20px;
+  --radius-input: 14px;
+  --radius-badge: 10px;
+
+  /* Shadows (floating things only) */
+  --shadow-float: 0 10px 30px rgb(0 0 0 / 0.10), 0 0 0 1px rgb(0 0 0 / 0.04);
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 0.14), 0 0 0 1px rgb(0 0 0 / 0.05);
+  --shadow-selected: 0 0 0 2.5px #14663c, 0 8px 22px rgb(20 102 60 / 0.18);
+  --shadow-active: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-segment: 0 1px 3px rgb(0 0 0 / 0.10);
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-rise: rise 380ms var(--ease-out-soft) both;
+  --animate-pop: pop 260ms var(--ease-spring) both;
+  --animate-toast: toast-in 320ms var(--ease-out-soft) both;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.4); opacity: 0; }
+    70% { transform: scale(1.1); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(-12px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* Hero gradient as a utility: class="bg-hero" */
+@utility bg-hero {
+  background: linear-gradient(150deg, #1b7a49 0%, #14663c 45%, #0b3f24 100%);
+}
+/* Floating nav material: class="material-float" */
+@utility material-float {
+  background: rgb(255 255 255 / 0.94);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--shadow-float);
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark theme: follows the device; Account can force it with data-theme on <html>. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) { color-scheme: dark; }
+}
+:root[data-theme='dark'] { color-scheme: dark; }
+@layer base {
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --color-canvas: #000000;
+      --color-tile: #1c1c1e;
+      --color-tile-sunk: #2c2c2e;
+      --color-field: #2c2c2e;
+      --color-hairline: #2c2c2e;
+      --color-ink: #f5f5f7;
+      --color-ink-2: #d1d1d6;
+      --color-ink-3: #a1a1a6;
+      --color-ink-3-grey: #a1a1a6;
+      --color-green: #237a4c;
+      --color-green-text: #6fcf9b;
+      --color-green-dark: #8fd8ae;
+      --color-green-light: #173a27;
+      --color-green-mid: #4e9a70;
+      --color-info-bg: #22324a;
+      --color-info-fg: #9fc0ea;
+      --color-warn-bg: #3a2e12;
+      --color-warn-fg: #f2d48a;
+      --color-warn-icon: #e3b23c;
+      --color-wait-bg: #3a2e12;
+      --color-wait-fg: #e3b23c;
+      --color-danger-bg: #3b1a17;
+      --color-danger-fg: #f4a39b;
+      --color-danger: #f97066;
+      --color-success: #6fcf9b;
+      --color-closed-bg: #2c2c2e;
+      --color-closed-fg: #d1d1d6;
+    }
+  }
+  :root[data-theme='dark'] {
+    --color-canvas: #000000;
+    --color-tile: #1c1c1e;
+    --color-tile-sunk: #2c2c2e;
+    --color-field: #2c2c2e;
+    --color-hairline: #2c2c2e;
+    --color-ink: #f5f5f7;
+    --color-ink-2: #d1d1d6;
+    --color-ink-3: #a1a1a6;
+    --color-ink-3-grey: #a1a1a6;
+    --color-green: #237a4c;
+    --color-green-text: #6fcf9b;
+    --color-green-dark: #8fd8ae;
+    --color-green-light: #173a27;
+    --color-green-mid: #4e9a70;
+    --color-info-bg: #22324a;
+    --color-info-fg: #9fc0ea;
+    --color-warn-bg: #3a2e12;
+    --color-warn-fg: #f2d48a;
+    --color-warn-icon: #e3b23c;
+    --color-wait-bg: #3a2e12;
+    --color-wait-fg: #e3b23c;
+    --color-danger-bg: #3b1a17;
+    --color-danger-fg: #f4a39b;
+    --color-danger: #f97066;
+    --color-success: #6fcf9b;
+    --color-closed-bg: #2c2c2e;
+    --color-closed-fg: #d1d1d6;
+  }
+
+  /* The kiosk is always high-contrast light (DEC-67). */
+  [data-layout='kiosk'] {
+    color-scheme: light;
+    --color-canvas: #f2f2f4;
+    --color-tile: #ffffff;
+    --color-ink: #000000;
+    --color-ink-2: #1d1d1f;
+    --color-ink-3: #3a3a3f;
+    --color-green: #0d4a2b;
+    --color-green-text: #0d4a2b;
+  }
+
+  /* Larger text setting (Account → Display) */
+  /* Zoom, not font-size: most sizes are written in px, so only zoom makes all text bigger. */
+  :root[data-text='large'] body { zoom: 1.2; }
+
+  html { font-family: var(--font-sans); background: var(--color-canvas); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 3px solid var(--color-green-text); outline-offset: 2px; border-radius: 6px; }
+}
+
+/* Green text and icons need a lighter green than green fills in dark mode (WCAG 1.4.3). */
+@layer utilities {
+  .text-green, .hover\:text-green:hover { color: var(--color-green-text); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .material-float { background: #ffffff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
