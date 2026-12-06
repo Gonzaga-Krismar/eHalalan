@@ -15,6 +15,9 @@ class ActivationController extends Controller
 
     public function show(Request $request)
     {
+        if ($request->boolean('restart')) {
+            $request->session()->forget('activation_student_id');
+        }
         $id = $request->session()->get('activation_student_id');
         $voter = $id ? Voter::query()->find($id) : null;
 

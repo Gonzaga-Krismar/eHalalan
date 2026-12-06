@@ -20,7 +20,7 @@ class ImportController extends Controller
     public function index()
     {
         return Inertia::render('admin/registry/Import', [
-            'import' => null,
+            'batch' => null,
             'history' => VoterImport::query()->with('uploader:id,full_name')->latest()->limit(10)->get(['id', 'file_name', 'kind', 'status', 'imported', 'rejected', 'duplicates', 'total_rows', 'uploaded_by', 'created_at']),
             'voterCount' => Voter::query()->whereNull('removed_at')->count(),
             'frozenAt' => Election::current()?->voter_list_frozen_at?->toIso8601String(),
@@ -55,7 +55,7 @@ class ImportController extends Controller
         $analysis = $import->status === 'uploaded' ? $this->importer->analyze($import) : null;
 
         return Inertia::render('admin/registry/Import', [
-            'import' => $import->only(['id', 'file_name', 'source', 'kind', 'status', 'total_rows', 'imported', 'rejected', 'duplicates', 'processed_rows', 'created_at', 'error_report_path']) + ['dpo_confirmed_at' => $import->dpo_confirmed_at?->toIso8601String()],
+            'batch' => $import->only(['id', 'file_name', 'source', 'kind', 'status', 'total_rows', 'imported', 'rejected', 'duplicates', 'processed_rows', 'created_at', 'error_report_path']) + ['dpo_confirmed_at' => $import->dpo_confirmed_at?->toIso8601String()],
             'analysis' => $analysis ? collect($analysis)->except('rows')->all() : null,
             'fields' => MasterlistImporter::FIELDS,
             'required' => MasterlistImporter::REQUIRED,

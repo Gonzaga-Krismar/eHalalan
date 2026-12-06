@@ -32,7 +32,7 @@ class AnnouncementService
         $a->fill([
             'type' => $data['type'],
             'title' => $data['title'],
-            'body' => $data['body'] ?? null,
+            'body' => HtmlSanitizer::clean($data['body'] ?? null),
             'status' => $status,
             'publish_at' => $status === 'scheduled' ? $publishAt : null,
             'meeting_at' => $data['meeting_at'] ?? null,

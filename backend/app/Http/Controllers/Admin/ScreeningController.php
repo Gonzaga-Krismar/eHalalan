@@ -30,7 +30,7 @@ class ScreeningController extends Controller
             ->when($search, fn ($q) => $q->where(fn ($q) => $q->where('full_name', 'like', "%$search%")->orWhere('student_id', 'like', "%$search%")))
             ->with(['party:id,name,acronym', 'position:id,title,sort_order'])
             ->withCount(['documents', 'checks as checks_passed' => fn ($q) => $q->where('passed', true)])
-            ->orderByRaw("FIELD(status, 'pending', 'in_review', 'needs_correction', 'qualified', 'rejected', 'withdrawn')")
+            ->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'in_review' THEN 1 WHEN 'needs_correction' THEN 2 WHEN 'qualified' THEN 3 WHEN 'rejected' THEN 4 ELSE 5 END")
             ->orderBy('submitted_at')
             ->paginate(25)->withQueryString()
             ->through(fn (Candidate $c) => [

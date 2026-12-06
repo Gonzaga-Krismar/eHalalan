@@ -28,6 +28,14 @@ Route::middleware('throttle:public')->group(function () {
 });
 Route::get('/health', Public\HealthController::class);
 
+// The service worker lives in /build but must control the whole site, so it is served from the root.
+Route::get('/sw.js', function () {
+    $path = public_path('build/sw.js');
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, ['Content-Type' => 'application/javascript', 'Service-Worker-Allowed' => '/', 'Cache-Control' => 'no-cache']);
+});
+
 /*
 | Voter activation (FR-15) and sign-in (FR-20) — Table 2.6 #1–#3
 */
