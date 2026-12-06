@@ -3,6 +3,11 @@ set -euo pipefail
 
 cd /var/www/html
 
+if [ -z "${APP_KEY:-}" ]; then
+    echo "ERROR: APP_KEY is not set. Add APP_KEY in Render Environment Variables and redeploy." >&2
+    exit 1
+fi
+
 # Ensure writable Laravel directories exist on ephemeral filesystems.
 mkdir -p storage/app/private storage/app/public \
     storage/framework/cache/data storage/framework/sessions \
@@ -20,9 +25,16 @@ USER_COUNT="$(php -r "require 'vendor/autoload.php'; \$app = require 'bootstrap/
 if [ "${USER_COUNT}" = "0" ]; then
     if [ "${DEMO_SEED:-true}" = "true" ]; then
         php artisan db:seed --force
-        php artisan ehalalan:demo-stage voting
     else
         php artisan db:seed --class=RolesSeeder --force
+    fi
+fi
+
+# Ensure the seeded mock election is moved to open voting (also recovers partial first-boot state).
+if [ "${DEMO_SEED:-true}" = "true" ]; then
+    NEEDS_STAGE="$(php -r "require 'vendor/autoload.php'; \$app = require 'bootstrap/app.php'; \$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); \$e = App\Models\Election::current(); echo (\$e && \$e->is_mock && \$e->status === App\Domain\Shared\Enums\ElectionStatus::Draft && now()->lt(\$e->start_at)) ? '1' : '0';")"
+    if [ "${NEEDS_STAGE}" = "1" ]; then
+        php artisan ehalalan:demo-stage voting
     fi
 fi
 
