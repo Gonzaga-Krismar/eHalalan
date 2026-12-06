@@ -32,6 +32,10 @@ class CanvassService
         }
 
         return DB::transaction(function () use ($election, $by) {
+            $election = Election::query()->whereKey($election->id)->lockForUpdate()->firstOrFail();
+            if (! $election->status->isAfterVoting() || $election->status === ElectionStatus::Certified) {
+                throw new DomainError('invalid_state', 'The election changed. Reload and try again.', 409);
+            }
             $counts = $this->tally->counts($election);
             $reconciled = $counts['receipts'] === $counts['ballots'] && $counts['ballots'] === $counts['participations'];
             $turnout = $this->tally->turnout($election, fresh: true);
@@ -89,20 +93,27 @@ class CanvassService
 
     public function certify(CanvassReport $report, User $by): CanvassReport
     {
-        $election = $report->election;
-        if (in_array($election->status, [ElectionStatus::Draft, ElectionStatus::Open, ElectionStatus::Paused], true)) {
-            throw new DomainError('still_open', 'Voting is still open. Close voting before certifying.', 409);
-        }
-        if ($election->status === ElectionStatus::Certified || $report->status === 'certified') {
-            throw new DomainError('already_certified', 'These results are already certified.', 409);
-        }
-        $this->assertCurrent($report, 'for_proclamation');
         if ($report->prepared_by === $by->id) {
             Audit::log('Certification refused, preparer cannot certify', 'tally', $report, 'rejected', [], $by);
             throw new DomainError('four_eyes', 'The officer who prepared this report cannot certify it. Another authorized officer must certify.', 403);
         }
 
-        $report = DB::transaction(function () use ($report, $election, $by) {
+        // Lock the election and the report, then re-check everything: a parallel certify or a regenerate
+        // (which supersedes this report) must not slip in between the check and the write.
+        $report = DB::transaction(function () use ($report, $by) {
+            $election = Election::query()->whereKey($report->election_id)->lockForUpdate()->firstOrFail();
+            $report = CanvassReport::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
+            if (in_array($election->status, [ElectionStatus::Draft, ElectionStatus::Open, ElectionStatus::Paused], true)) {
+                throw new DomainError('still_open', 'Voting is still open. Close voting before certifying.', 409);
+            }
+            if ($election->status === ElectionStatus::Certified || $election->status === ElectionStatus::Archived || $report->status === 'certified') {
+                throw new DomainError('already_certified', 'These results are already certified.', 409);
+            }
+            $this->assertCurrent($report, 'for_proclamation');
+            $latest = (int) CanvassReport::query()->where('election_id', $election->id)->max('version');
+            if (! $report->reconciled || $report->version !== $latest) {
+                throw new DomainError('invalid_state', 'This report is out of date or not reconciled. Open the latest canvass.', 409);
+            }
             $report->update(['status' => 'certified', 'certified_by' => $by->id, 'certified_at' => now()]);
             $election->update([
                 'status' => ElectionStatus::Certified,

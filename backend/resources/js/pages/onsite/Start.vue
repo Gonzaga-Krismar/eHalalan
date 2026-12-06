@@ -5,7 +5,7 @@ import { formErr } from '@/lib/errors';
 import { Head, useForm } from '@inertiajs/vue3';
 import { EyeOff } from 'lucide-vue-next';
 
-const props = defineProps<{
+defineProps<{
     device: { name: string; college: string; college_name: string; polling_place: string | null };
     open: boolean;
     electionName: string | null;

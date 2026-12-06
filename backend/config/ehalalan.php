@@ -19,6 +19,7 @@ return [
     'complaint_window_hours' => 24,
     'meeting_notice_days' => 3,
     'kiosk_reset_seconds' => 9,
+    'kiosk_session_minutes' => 10, // a redeemed on-site code gives this long to finish the ballot
     'upload_max_kb' => 5120,
     'import_max_kb' => 10240,
     'import_chunk_size' => 500,

@@ -60,7 +60,8 @@ const scoped = computed(() => props.roles.find((r) => r.value === form.role)?.sc
 const save = () => {
     const opts = { onSuccess: () => (open.value = false), preserveScroll: true };
     form.transform((d) => ({ ...d, college: d.college || null, party_id: d.party_id || null, password: d.password || null }));
-    editing.value ? form.put(`/admin/users/${editing.value.id}`, opts) : form.post('/admin/users', opts);
+    if (editing.value) form.put(`/admin/users/${editing.value.id}`, opts);
+    else form.post('/admin/users', opts);
 };
 </script>
 

@@ -40,7 +40,7 @@ class ResultsController extends Controller
             ]);
 
             return [
-                'positions' => $positions->values(),
+                'positions' => $positions->filter(fn ($p) => count($p['candidates']) > 0)->values(), // positions nobody ran for are not results
                 'turnout' => array_intersect_key($report->totals['turnout'], array_flip(['eligible', 'voted', 'pct'])),
                 'certified_at' => $report->certified_at?->toIso8601String(),
                 'proclamation_by' => $election->phases()->where('phase', 'proclamation')->first()?->ends_at?->toIso8601String()

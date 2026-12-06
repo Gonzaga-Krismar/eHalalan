@@ -35,7 +35,11 @@ class TallyService
         }
 
         return Cache::remember($key, 30, function () use ($election, $college) {
-            $eligibleByCollege = $this->eligibleQuery($election)
+            // Base = eligible now, plus anyone who voted and was later removed, so turnout never exceeds 100%.
+            $eligibleIds = $this->eligibleQuery($election)->select('student_id');
+            $votedIds = VoterParticipation::query()->where('election_id', $election->id)->select('student_id');
+            $eligibleByCollege = Voter::query()
+                ->where(fn ($q) => $q->whereIn('student_id', $eligibleIds)->orWhereIn('student_id', $votedIds))
                 ->when($college, fn ($q) => $q->where('college', $college))
                 ->selectRaw('college, COUNT(*) as n')->groupBy('college')->pluck('n', 'college');
 

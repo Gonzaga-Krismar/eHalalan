@@ -10,7 +10,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 defineOptions({ layout: AdminLayout });
-const props = defineProps<{
+defineProps<{
     ballots: number;
     byChannel: Record<string, number>;
     log: { id: string; action: string; reason: string; actor_label: string | null; meta: Record<string, string> | null; created_at: string }[];

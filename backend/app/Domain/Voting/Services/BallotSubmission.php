@@ -41,13 +41,19 @@ class BallotSubmission
 
         try {
             $code = DB::transaction(fn () => $this->record($voter->student_id, $election->id, $selections, $keyHash, $channel), 3);
-        } catch (UniqueConstraintViolationException) {
-            // A parallel request for the same voter committed first.
+        } catch (UniqueConstraintViolationException $e) {
+            // Usually a parallel request for the same voter committed first. Only say "already voted"
+            // when a participation really exists; any other collision saved nothing and is safe to retry.
             if ($code = $this->replay($keyHash, $voter->student_id)) {
                 return ['receipt_code' => $code, 'replayed' => true];
             }
-            $this->auditSafely('Repeat submit rejected, already voted', 'rejected', $voter, $channel);
-            throw $this->alreadyVoted();
+            if (VoterParticipation::query()->where(['election_id' => $election->id, 'student_id' => $voter->student_id])->exists()) {
+                $this->auditSafely('Repeat submit rejected, already voted', 'rejected', $voter, $channel);
+                throw $this->alreadyVoted();
+            }
+            report($e);
+            $this->auditSafely('Ballot not recorded: write conflict', 'failed', $voter, $channel);
+            throw new DomainError('service_unavailable', 'Your vote was not recorded and nothing was saved. Please try again.', 503);
         } catch (DomainError $e) {
             if ($e->error === 'already_voted') {
                 $this->auditSafely('Repeat submit rejected, already voted', 'rejected', $voter, $channel);
@@ -113,11 +119,18 @@ class BallotSubmission
             'created_at' => $now,
         ]);
 
-        // --- Anonymous part. Nothing below may reference $voter, $participation or $receipt. ---
+        Audit::log('Ballot recorded '.$code, 'voting', null, 'success', ['channel' => $channel], $voter);
+        $ballotStyle = $voter->college;
+        $electionId = $election->id;
+        $day = $now->copy()->startOfDay();
+        unset($voter, $participation, $receipt);
+
+        // --- Anonymous part. Nothing below may reference the voter, participation or receipt. ---
+        // Time is kept only to the day (DECISIONS D-12): an hour bucket can single out a lone voter.
         $ballot = Ballot::query()->create([
-            'election_id' => $election->id,
-            'college' => $voter->college,
-            'submitted_at' => $now->copy()->startOfHour(),
+            'election_id' => $electionId,
+            'college' => $ballotStyle,
+            'submitted_at' => $day,
         ]);
         BallotSelection::query()->insert(array_map(fn ($r) => [
             'id' => (string) Str::uuid(),
@@ -125,8 +138,6 @@ class BallotSubmission
             'position_id' => $r[0],
             'candidate_id' => $r[1],
         ], $rows));
-
-        Audit::log('Ballot recorded '.$code, 'voting', null, 'success', ['channel' => $channel], $voter);
 
         return $code;
     }
@@ -171,7 +182,10 @@ class BallotSubmission
     /** Receipt for an already-committed submission with this key (lost-response retry), or null. */
     public function replayFor(Election $election, string $idempotencyKey): ?string
     {
-        return $this->replay(SubmissionToken::hashKey($election->id.'|'.$idempotencyKey));
+        $hash = SubmissionToken::hashKey($election->id.'|'.$idempotencyKey);
+        $fresh = SubmissionToken::query()->where('key_hash', $hash)->where('created_at', '>=', now()->subMinutes(5))->exists();
+
+        return $fresh ? $this->replay($hash) : null;
     }
 
     private function replay(string $keyHash, ?string $studentId = null): ?string

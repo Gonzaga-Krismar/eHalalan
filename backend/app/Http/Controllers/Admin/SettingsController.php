@@ -22,6 +22,7 @@ class SettingsController extends Controller
         'complaint_window_hours' => ['integer', 'between:1,168'],
         'meeting_notice_days' => ['integer', 'between:1,14'],
         'kiosk_reset_seconds' => ['integer', 'between:5,60'],
+        'kiosk_session_minutes' => ['integer', 'between:3,30'],
     ];
 
     public function index()

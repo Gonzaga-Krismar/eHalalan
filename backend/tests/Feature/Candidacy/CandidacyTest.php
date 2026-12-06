@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\FileController;
+use App\Models\AuditLog;
+use App\Models\CampaignMaterial;
 use App\Models\Candidate;
 use App\Models\ElectionPhase;
 use App\Models\Party;
@@ -102,14 +105,14 @@ it('publishes campaign materials only after approval', function () {
     $e = filingElection();
     $c = Candidate::factory()->create(['election_id' => $e['election']->id, 'position_id' => $e['president']->id, 'status' => 'qualified']);
     $this->actingAs($c->voter, 'voter')->post("/candidacy/{$c->id}/materials", ['title' => 'Poster A', 'file' => UploadedFile::fake()->create('poster.pdf', 80, 'application/pdf')])->assertSessionHas('success');
-    $m = \App\Models\CampaignMaterial::first();
+    $m = CampaignMaterial::first();
     expect($m->status)->toBe('pending')->and($m->url)->toBeNull();
     Storage::disk('public')->assertMissing($m->file_path);
     $this->app['auth']->forgetGuards();
 
     $this->getJson("/candidates/{$c->id}")->assertOk();
-    actingAsStaff(staff('elecom_officer'))->get(\App\Http\Controllers\Admin\FileController::url('material', $m->id))->assertOk();
-    expect(\App\Models\AuditLog::where('action', 'Viewed material file')->exists())->toBeTrue();
+    actingAsStaff(staff('elecom_officer'))->get(FileController::url('material', $m->id))->assertOk();
+    expect(AuditLog::where('action', 'Viewed material file')->exists())->toBeTrue();
     actingAsStaff(staff('elecom_officer'))->post("/admin/candidacy/materials/{$m->id}", ['approve' => true])->assertSessionHas('success');
     expect($m->fresh()->status)->toBe('approved')->and($m->fresh()->url)->not->toBeNull();
     Storage::disk('public')->assertExists($m->file_path);

@@ -44,11 +44,12 @@ class CodeService
     }
 
     /** @return 'ok'|'invalid'|'expired'|'locked' */
-    public function verify(string $ownerType, string $ownerId, string $purpose, string $code): string
+    public function verify(string $ownerType, string $ownerId, string $purpose, string $code, ?string $electionId = null): string
     {
-        return DB::transaction(function () use ($ownerType, $ownerId, $purpose, $code) {
+        return DB::transaction(function () use ($ownerType, $ownerId, $purpose, $code, $electionId) {
             $record = LoginCode::query()
                 ->where(['owner_type' => $ownerType, 'owner_id' => $ownerId, 'purpose' => $purpose, 'status' => 'waiting'])
+                ->when($electionId, fn ($q) => $q->where('election_id', $electionId))
                 ->latest()->lockForUpdate()->first();
 
             if (! $record) {

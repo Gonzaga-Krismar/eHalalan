@@ -3,9 +3,11 @@
 use App\Models\AuditLog;
 use App\Models\Ballot;
 use App\Models\BallotSelection;
+use App\Models\SubmissionToken;
 use App\Models\VoteReceipt;
 use App\Models\VoterParticipation;
 use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 
 // TC-06: eligible ballot accepted, one ballot saved, voter marked, receipt shown (FR-20, FR-23..27).
@@ -36,13 +38,13 @@ it('accepts one valid ballot and returns a receipt without choices', function ()
     expect(auth('voter')->check())->toBeFalse();
 });
 
-it('rounds the ballot time down to the hour and stores the ballot style only', function () {
+it('rounds the ballot time down to the day and stores the ballot style only', function () {
     $e = openElection();
     $v = voter();
     $this->actingAs($v, 'voter')->postJson('/ballot/submit', ['idempotency_key' => (string) Str::uuid(), 'selections' => validSelections($e)])->assertCreated();
 
     $b = Ballot::first();
-    expect($b->submitted_at->minute)->toBe(0)->and($b->submitted_at->second)->toBe(0)->and($b->college)->toBe('CISC');
+    expect($b->submitted_at->format('H:i:s'))->toBe('00:00:00')->and($b->college)->toBe('CISC');
 });
 
 // TC-07: repeat ballot rejected and audited (FR-26, FR-30).
@@ -130,4 +132,15 @@ it('refuses ballots when voting is closed or suspended', function () {
     $e['election']->update(['status' => 'open', 'online_enabled' => false]);
     $this->actingAs($v, 'voter')->getJson('/ballot')->assertStatus(403)->assertJson(['error' => 'voting_closed']);
     expect(Ballot::count())->toBe(0);
+});
+
+it('does not tell a voter "already voted" when a different unique key collided', function () {
+    $e = openElection();
+    $v = voter();
+    SubmissionToken::creating(fn () => throw new UniqueConstraintViolationException('mysql', 'insert into submission_tokens', [], new PDOException('Duplicate entry')));
+
+    $this->actingAs($v, 'voter')->postJson('/ballot/submit', ['idempotency_key' => (string) Str::uuid(), 'selections' => validSelections($e)])
+        ->assertStatus(503)->assertJson(['error' => 'service_unavailable']);
+    expect(VoterParticipation::count())->toBe(0)->and(Ballot::count())->toBe(0);
+    SubmissionToken::flushEventListeners();
 });

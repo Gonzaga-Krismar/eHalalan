@@ -117,7 +117,7 @@ function startReset() {
     }, 1000);
 }
 function finish() {
-    resetTimer && clearInterval(resetTimer);
+    if (resetTimer) clearInterval(resetTimer);
     receipt.value = '';
     // Full reload wipes every bit of page state.
     window.location.replace(props.mode === 'kiosk' ? '/onsite' : '/');
@@ -134,7 +134,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     window.removeEventListener('kiosk-connection', onConn);
     window.removeEventListener('beforeunload', beforeUnload);
-    resetTimer && clearInterval(resetTimer);
+    if (resetTimer) clearInterval(resetTimer);
 });
 
 let healthTimer: ReturnType<typeof setInterval> | undefined;

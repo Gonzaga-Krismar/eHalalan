@@ -33,7 +33,7 @@ return new class extends Migration
             $table->uuid('id')->primary(); // random v4, never time-ordered
             $table->foreignUuid('election_id')->constrained();
             $table->string('college', 20)->nullable(); // ballot style
-            $table->dateTime('submitted_at');          // rounded down to the hour
+            $table->dateTime('submitted_at');          // rounded down to the day (DECISIONS D-12)
             $table->index(['election_id', 'college']);
         });
 

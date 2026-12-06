@@ -52,9 +52,15 @@ class KioskController extends Controller
 
         Auth::guard('voter')->login($voter);
         $request->session()->regenerate();
-        $request->session()->put('kiosk_voter', true);
+        $request->session()->put(['kiosk_voter' => true, 'kiosk_started_at' => now()->getTimestamp()]);
 
         return redirect('/onsite/ballot');
+    }
+
+    /** A redeemed kiosk session lasts a limited time, so a walk-away cannot hand the ballot to the next person. */
+    public static function expired(Request $request): bool
+    {
+        return now()->getTimestamp() - (int) $request->session()->get('kiosk_started_at', 0) > 60 * (int) Setting::get('kiosk_session_minutes', 10);
     }
 
     public function ballot(Request $request, BallotBuilder $builder)
@@ -62,6 +68,11 @@ class KioskController extends Controller
         $voter = Auth::guard('voter')->user();
         if (! $voter || ! $request->session()->get('kiosk_voter')) {
             return redirect('/onsite');
+        }
+        if (self::expired($request)) {
+            $this->endVoterSession($request);
+
+            return redirect('/onsite')->with('error', 'This kiosk session timed out. Ask the polling officer for a new code.');
         }
         $election = Election::current() ?? throw new DomainError('voting_closed', 'There is no election right now.', 403);
         $builder->assertCanVote($election, $voter, 'onsite');

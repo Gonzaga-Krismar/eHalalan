@@ -24,6 +24,7 @@ const labels: Record<string, string> = {
     complaint_window_hours: 'Complaint window after results (hours)',
     meeting_notice_days: 'Meeting notice (days before)',
     kiosk_reset_seconds: 'Kiosk reset after receipt (seconds)',
+    kiosk_session_minutes: 'Kiosk ballot time limit (minutes)',
 };
 const ruleLabels: Record<string, string> = {
     campaign_max_days: 'Campaign, most days (Art. IV §2C)',

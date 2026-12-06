@@ -12,7 +12,11 @@ class EnsureVoter
     public function handle(Request $request, Closure $next): Response
     {
         $voter = Auth::guard('voter')->user();
-        if (! $voter || ! $voter->isActivated() && ! $request->session()->get('kiosk_voter')) {
+        // Kiosk sessions exist only to cast one on-site ballot; they never reach account pages.
+        if ($voter && $request->session()->get('kiosk_voter')) {
+            abort(403, 'Kiosk sessions can only be used for the on-site ballot.');
+        }
+        if (! $voter || ! $voter->isActivated()) {
             Auth::guard('voter')->logout();
 
             return $request->expectsJson() && ! $request->header('X-Inertia')

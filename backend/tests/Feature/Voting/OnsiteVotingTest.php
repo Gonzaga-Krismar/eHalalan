@@ -79,3 +79,34 @@ it('expires on-site codes and lets the officer cancel a waiting code', function 
     $this->app['auth']->forgetGuards();
     $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/start', ['student_id' => $v->student_id, 'code' => $code])->assertStatus(401);
 });
+
+it('confines kiosk sessions to the on-site ballot, its polling place and a time limit', function () {
+    $e = openElection();
+    [, $token] = kiosk();
+    $officer = staff('polling_officer');
+    $v = voter();
+    $issue = function () use ($officer, $v) {
+        $code = actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
+        $this->app['auth']->forgetGuards();
+
+        return $code;
+    };
+
+    // Kiosk session cannot open account pages or submit as "online".
+    $this->withCookie(EnsureKiosk::COOKIE, $token)->post('/onsite/start', ['student_id' => $v->student_id, 'code' => $issue()])->assertRedirect('/onsite/ballot');
+    $this->get('/me')->assertForbidden();
+    $this->postJson('/ballot/submit', ['idempotency_key' => (string) Str::uuid(), 'selections' => validSelections($e)])->assertForbidden();
+
+    // After the time limit the session ends.
+    $this->travel(11)->minutes();
+    $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/ballot/submit', ['idempotency_key' => (string) Str::uuid(), 'selections' => validSelections($e)])->assertStatus(401);
+    expect(Ballot::count())->toBe(0);
+
+    // A kiosk of another polling place refuses the code, with the same message as a wrong code.
+    $this->travelBack();
+    $other = Str::random(48);
+    KioskDevice::query()->create(['name' => 'CAS Kiosk', 'college' => 'CAS', 'token_hash' => hash('sha256', $other)]);
+    $msg = $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $other)->postJson('/onsite/start', ['student_id' => $v->student_id, 'code' => $issue()])->assertStatus(401)->json('message');
+    $bad = $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $other)->postJson('/onsite/start', ['student_id' => '2099-00000', 'code' => '123456'])->assertStatus(401)->json('message');
+    expect($msg)->toBe($bad);
+});

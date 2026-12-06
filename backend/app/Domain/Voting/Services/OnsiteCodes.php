@@ -86,10 +86,14 @@ class OnsiteCodes
             throw new DomainError('voting_closed', 'On-site voting is not open right now.', 403);
         }
         $voter = Voter::query()->find(strtoupper(trim($studentId)));
-        $result = $voter ? $this->codes->verify('voter', $voter->student_id, 'onsite_voting', $code) : 'invalid';
+        // A kiosk serves only its own polling place, and only codes issued for this election.
+        // One message for every failure, so the kiosk cannot be used to discover valid student IDs.
+        $result = $voter && $voter->college === $device->college
+            ? $this->codes->verify('voter', $voter->student_id, 'onsite_voting', $code, $election->id)
+            : 'invalid';
         if ($result !== 'ok') {
             Audit::log('On-site code rejected at kiosk '.$device->name, 'voting', null, 'rejected', ['reason' => $result]);
-            throw new DomainError('invalid_code', $result === 'expired' ? 'This code has expired. Ask the polling officer for a new one.' : 'The student ID or code is not right. Check and try again.', 401);
+            throw new DomainError('invalid_code', 'The student ID or code is not right, or the code expired. Check it, or ask the polling officer for a new code.', 401);
         }
         if ($voter->hasVoted($election)) {
             throw new DomainError('already_voted', 'This student has already voted.', 409);

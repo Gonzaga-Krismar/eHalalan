@@ -155,7 +155,10 @@ const openTie = (p: Pos) => {
                         <td class="num text-ink text-right font-medium">{{ fmtNumber(c.votes) }}</td>
                     </tr>
                     <tr>
-                        <td v-if="!p.candidates.length" class="text-ink font-semibold">{{ p.title }}</td>
+                        <td v-if="!p.candidates.length" class="text-ink font-semibold">
+                            {{ p.title }}<span v-if="p.college">, {{ p.college }}</span>
+                            <p class="text-ink-3 text-[12px] font-normal">No qualified candidates</p>
+                        </td>
                         <td class="text-ink-3">Blank</td>
                         <td v-if="hasPaper" />
                         <td v-if="hasPaper" />

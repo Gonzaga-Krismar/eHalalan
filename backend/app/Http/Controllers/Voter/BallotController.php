@@ -57,8 +57,17 @@ class BallotController extends Controller
             }
             throw new DomainError('unauthenticated', 'Your session ended. Sign in again to check whether your vote was recorded.', 401);
         }
-        if ($channel === 'onsite' && ! $request->session()->get('kiosk_voter')) {
+        $kiosk = (bool) $request->session()->get('kiosk_voter');
+        if ($channel === 'onsite' && ! $kiosk) {
             throw new DomainError('forbidden', 'Start your ballot at the kiosk with your on-site code.', 403);
+        }
+        if ($channel === 'online' && $kiosk) {
+            throw new DomainError('forbidden', 'Kiosk sessions can only submit the on-site ballot.', 403);
+        }
+        if ($kiosk && KioskController::expired($request)) {
+            Auth::guard('voter')->logout();
+            $request->session()->invalidate();
+            throw new DomainError('session_expired', 'This kiosk session timed out. Ask the polling officer for a new code.', 401);
         }
 
         $result = $submission->submit($voter, $election, $data['selections'], $data['idempotency_key'], $channel);

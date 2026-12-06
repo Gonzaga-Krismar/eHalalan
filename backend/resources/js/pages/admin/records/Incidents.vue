@@ -23,7 +23,7 @@ type Sel = Row & {
     occurred_at: string | null;
     resolved_at: string | null;
 };
-const props = defineProps<{ items: Paginated<Row>; selected: Sel | null; types: Record<string, string> }>();
+defineProps<{ items: Paginated<Row>; selected: Sel | null; types: Record<string, string> }>();
 const select = (id: string) =>
     router.get('/admin/records/incidents', { selected: id }, { preserveState: true, preserveScroll: true, only: ['selected'] });
 const logging = ref(false);

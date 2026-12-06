@@ -26,7 +26,7 @@ const dotCls = computed(() => ({ ok: 'bg-ok-dot', info: 'bg-info-dot', warn: 'bg
         class="inline-flex max-w-full items-center gap-1.5 rounded-full leading-5 font-medium"
     >
         <span v-if="dot" :class="dotCls" class="size-1.5 shrink-0 rounded-full" aria-hidden="true" />
-        <span class="truncate"
+        <span class="inline-flex min-w-0 items-center gap-1 [&>svg]:shrink-0"
             ><slot>{{ label }}</slot></span
         >
     </span>
