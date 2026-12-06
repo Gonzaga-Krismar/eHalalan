@@ -37,6 +37,7 @@ const phaseTone = computed(() =>
 const headline = computed(() => {
     const x = e.value;
     if (!x) return 'No election is scheduled yet.';
+    if (x.recovery_mode) return 'Voting is closed for now while election records are reconciled.';
     if (x.status === 'open') return `Voting is open until ${fmtDateTime(x.end_at).split(' · ')[1]}`;
     if (x.status === 'paused') return 'Voting is suspended for now';
     if (x.status === 'closed') return 'Voting has closed. Results follow after the canvass.';
@@ -93,7 +94,8 @@ const faqs = [
                 </div>
             </div>
             <div class="mt-6 flex flex-wrap gap-2">
-                <Link v-if="e?.status === 'open'" href="/vote" class="btn-primary">Vote now</Link>
+                <Link v-if="e?.recovery_mode" href="/live-tally" class="btn-primary">See voting status</Link>
+                <Link v-else-if="e?.status === 'open'" href="/vote" class="btn-primary">Vote now</Link>
                 <Link v-else-if="e?.certified_at" href="/results" class="btn-primary">See official results</Link>
                 <Link v-else href="/activate" class="btn-primary">Activate your voter account</Link>
                 <Link href="/candidates" class="btn-secondary">Meet the candidates</Link>

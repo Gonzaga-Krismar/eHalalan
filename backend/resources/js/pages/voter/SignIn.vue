@@ -21,7 +21,8 @@ const error = computed(() => formErr(form) || form.errors.student_id);
     <div class="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-md flex-col">
         <p class="text-ink mb-4 text-[15px] font-semibold md:hidden">eHALALAN · {{ e?.name }}</p>
         <div v-if="intent === 'vote'" class="mb-5">
-            <StatusPill v-if="e?.online_open" tone="ok" size="md">Voting open · until {{ fmtTime(e.end_at) }}</StatusPill>
+            <StatusPill v-if="e?.recovery_mode" tone="warn" size="md">Voting is closed for now · recovery mode</StatusPill>
+            <StatusPill v-else-if="e?.online_open" tone="ok" size="md">Voting open · until {{ fmtTime(e.end_at) }}</StatusPill>
             <StatusPill v-else-if="e?.status === 'paused'" tone="warn" size="md">Voting suspended</StatusPill>
             <StatusPill v-else tone="mute" size="md">Online voting is not open</StatusPill>
         </div>

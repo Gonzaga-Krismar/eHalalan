@@ -27,6 +27,7 @@ const nav = [
     { href: '/candidates', label: 'Candidates', icon: Users },
     { href: '/vote', label: 'Vote', icon: Vote },
     { href: '/results', label: 'Results', icon: BarChart3 },
+    { href: '/live-tally', label: 'Live tally', icon: BarChart3 },
 ];
 </script>
 
@@ -51,6 +52,7 @@ const nav = [
                             { href: '/announcements', label: 'Announcements' },
                             { href: '/calendar', label: 'Calendar' },
                             { href: '/results', label: 'Results' },
+                            { href: '/live-tally', label: 'Live tally' },
                         ]"
                         :key="n.href"
                         :href="n.href"
@@ -91,7 +93,7 @@ const nav = [
             </div>
         </footer>
         <nav class="border-line bg-surface fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Main">
-            <ul class="grid grid-cols-4">
+            <ul class="grid grid-cols-5">
                 <li v-for="n in nav" :key="n.href">
                     <Link
                         :href="n.href"

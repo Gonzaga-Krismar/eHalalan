@@ -40,7 +40,8 @@ class KioskController extends Controller
 
         return Inertia::render('onsite/Start', [
             'device' => ['name' => $device->name, 'college' => $device->college, 'college_name' => $device->collegeRecord()->value('name'), 'polling_place' => $device->collegeRecord()->value('polling_place')],
-            'open' => (bool) $election?->channelOpen('onsite'),
+            'open' => (bool) $election?->channelOpen('onsite', $device->college),
+            'recoveryMode' => (bool) $election?->recovery_mode,
             'electionName' => $election?->name,
         ]);
     }
@@ -72,7 +73,9 @@ class KioskController extends Controller
 
         $openedAt = $sessions->openedAt($request, $election, 'onsite');
 
-        return ! $election->gracePeriodOpen('onsite', $openedAt);
+        $voter = Auth::guard('voter')->user();
+
+        return ! $election->gracePeriodOpen('onsite', $openedAt, $voter?->college);
     }
 
     public function ballot(Request $request, BallotBuilder $builder, BallotSessions $sessions)
@@ -95,7 +98,7 @@ class KioskController extends Controller
             'mode' => 'kiosk',
             'electionId' => $election->id,
             'electionName' => $election->name,
-            'endsAt' => ($election->onsite_end_at ?? $election->end_at)->toIso8601String(),
+            'endsAt' => $election->channelClosesAt('onsite', $voter->college)->toIso8601String(),
             'college' => $voter->collegeRecord()->value('name') ?? $voter->college,
             'positions' => $builder->build($election, $voter),
             'idempotencyKey' => (string) Str::uuid(),

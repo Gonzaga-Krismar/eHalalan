@@ -12,7 +12,10 @@ class BallotBuilder
 {
     public function assertCanVote(Election $election, Voter $voter, string $channel, ?CarbonInterface $openedAt = null): void
     {
-        if (! $election->channelAcceptsBallot($channel, $openedAt) || ! $election->electronic_ballot_enabled) {
+        if ($election->recovery_mode) {
+            throw new DomainError('recovery', 'Voting is temporarily closed while the election is in recovery mode.', 423);
+        }
+        if (! $election->channelAcceptsBallot($channel, $openedAt, $voter->college) || ! $election->electronic_ballot_enabled) {
             throw new DomainError('voting_closed', 'Voting is not open right now.', 403);
         }
         if (! $voter->isEligible() || ($election->scope === 'college' && $election->college !== $voter->college)) {

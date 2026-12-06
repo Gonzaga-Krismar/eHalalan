@@ -43,6 +43,7 @@ class AuthController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
         $request->session()->put('staff_2fa_passed', false);
+        $request->session()->forget(['polling_pin_unlocked', 'polling_pin_attempts']);
 
         return redirect('/admin/login/code')->with('dev_code', $code);
     }
@@ -72,6 +73,7 @@ class AuthController extends Controller
         }
         $request->session()->regenerate();
         $request->session()->put(['staff_2fa_passed' => true, 'staff_last_seen' => time()]);
+        $request->session()->forget(['polling_pin_unlocked', 'polling_pin_attempts']);
         $user->forceFill(['last_login_at' => now()])->save();
         Audit::log('Staff signed in', 'auth', $user, 'success', [], $user);
 

@@ -24,6 +24,7 @@ const props = defineProps<{
     };
     hasVoted: boolean;
     canVote: boolean;
+    recoveryMode: boolean;
     corrections: {
         id: string;
         change_type: string;
@@ -116,7 +117,9 @@ const rows = computed(() => [
                     <Link href="/ballot" class="btn-primary mt-3 w-full">Go to my ballot</Link></template
                 >
                 <p v-else class="text-ink-3 mt-2 text-sm">
-                    Voting is not open right now. Check the <Link href="/calendar" class="link">calendar</Link>.
+                    <template v-if="recoveryMode">Voting is closed for now while election records are reconciled. </template>
+                    <template v-else>Voting is not open right now. </template>
+                    Check the <Link href="/calendar" class="link">calendar</Link>.
                 </p>
             </div>
             <div class="card card-pad">

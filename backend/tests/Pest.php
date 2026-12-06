@@ -3,6 +3,7 @@
 use App\Models\Candidate;
 use App\Models\College;
 use App\Models\Election;
+use App\Models\ElectionReadinessCheck;
 use App\Models\Party;
 use App\Models\Position;
 use App\Models\Setting;
@@ -12,6 +13,7 @@ use Database\Seeders\RolesSeeder;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -37,6 +39,15 @@ function staff(string $role, array $attrs = []): User
 function actingAsStaff(User $user): TestCase
 {
     return test()->actingAs($user, 'web')->withSession(['staff_2fa_passed' => true, 'staff_last_seen' => time()]);
+}
+
+function actingAsPollingOfficer(User $user): TestCase
+{
+    if (! $user->polling_pin_hash) {
+        $user->forceFill(['polling_pin_hash' => Hash::make('286419')])->save();
+    }
+
+    return actingAsStaff($user)->withSession(['polling_pin_unlocked' => true]);
 }
 
 function voter(array $attrs = []): Voter
@@ -66,6 +77,22 @@ function openElection(array $attrs = []): array
         'cisc' => $cisc,
         'candidates' => ['president' => $make($president, 2), 'councilor' => $make($councilor, 3), 'cisc' => $make($cisc, 2)],
     ];
+}
+
+function completeVotingReadiness(Election $election): void
+{
+    $election->update(['voter_list_frozen_at' => now()]);
+    staff('polling_officer', ['college' => 'CISC']);
+    staff('polling_officer', ['college' => 'CAS']);
+    staff('chief_commissioner');
+    staff('canvassing_head');
+
+    foreach (['test_ballot', 'email_check'] as $key) {
+        ElectionReadinessCheck::query()->updateOrCreate(
+            ['election_id' => $election->id, 'key' => $key],
+            ['passed' => true, 'detail' => 'Test check passed.', 'checked_at' => now()],
+        );
+    }
 }
 
 /** Valid selections for a CISC voter. */

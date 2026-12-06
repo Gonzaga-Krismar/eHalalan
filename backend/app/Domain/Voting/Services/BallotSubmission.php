@@ -87,7 +87,10 @@ class BallotSubmission
     ): string {
         // Shared locks: many ballots may proceed together, but closing voting waits for them to finish.
         $election = Election::query()->whereKey($electionId)->sharedLock()->first();
-        if (! $election || ! $election->channelAcceptsBallot($channel, $openedAt)) {
+        if ($election?->recovery_mode) {
+            throw new DomainError('recovery', 'Voting is temporarily closed while the election is in recovery mode.', 423);
+        }
+        if (! $election || ($channel !== 'onsite' && ! $election->channelAcceptsBallot($channel, $openedAt))) {
             throw new DomainError('voting_closed', 'Voting is not open right now.', 403);
         }
         if (! $election->electronic_ballot_enabled) {
@@ -97,6 +100,9 @@ class BallotSubmission
         $voter = Voter::query()->whereKey($studentId)->sharedLock()->first();
         if (! $voter || ! $voter->isEligible()) {
             throw new DomainError('not_eligible', 'You are not on the approved voter list for this election.', 403);
+        }
+        if (! $election->channelAcceptsBallot($channel, $openedAt, $voter->college)) {
+            throw new DomainError('voting_closed', 'Voting is not open right now.', 403);
         }
         if ($channel === 'online' && ! $voter->isActivated()) {
             throw new DomainError('not_activated', 'Your voter account is not activated yet.', 403);

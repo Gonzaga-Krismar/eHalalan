@@ -33,6 +33,7 @@ it('opens and closes voting on schedule', function () {
         'end_at' => now()->addHour(),
         'ballot_locked_at' => now()->subMinute(),
     ]);
+    completeVotingReadiness($e['election']);
     $this->artisan('ehalalan:tick')->assertSuccessful();
     expect($e['election']->fresh()->status->value)->toBe('open');
     $e['election']->update(['end_at' => now()->subMinute()]);

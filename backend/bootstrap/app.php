@@ -3,6 +3,7 @@
 use App\Domain\Shared\Exceptions\DomainError;
 use App\Domain\Shared\Services\Audit;
 use App\Http\Middleware\EnsureKiosk;
+use App\Http\Middleware\EnsurePollingPin;
 use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\EnsureVoter;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -39,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'staff' => EnsureStaff::class,
             'voter' => EnsureVoter::class,
             'kiosk' => EnsureKiosk::class,
+            'polling.pin' => EnsurePollingPin::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
         ]);

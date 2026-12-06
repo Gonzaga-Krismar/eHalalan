@@ -17,7 +17,7 @@ class User extends Authenticatable
 
     protected $guarded = ['id'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'polling_pin_hash'];
 
     protected function casts(): array
     {

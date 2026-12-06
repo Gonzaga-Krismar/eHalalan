@@ -30,6 +30,7 @@ const props = defineProps<{
     student: Student | null;
     query: string | null;
     open: boolean;
+    recoveryMode: boolean;
     pollingPlace: string;
     issued: { code: string; student_id: string; expires_at: string } | null;
     codes: { id: string; time: string; student_id: string; masked: string; status: string }[];
@@ -40,6 +41,7 @@ const search = () => router.get('/admin/polling', { student_id: q.value.trim() |
 const step = computed(() => (!idChecked.value ? 0 : !props.student || props.student.error ? 1 : 2));
 const issue = () => router.post('/polling/codes', { student_id: props.student!.student_id }, { preserveScroll: true });
 const cancel = (id: string) => router.post(`/admin/polling/codes/${id}/cancel`, {}, { preserveScroll: true });
+const lockScreen = () => router.post('/admin/polling/pin/lock');
 const mismatchOpen = ref(false);
 const mismatch = useForm({ student_id: props.student?.student_id ?? '', details: '' });
 const showCode = ref(false);
@@ -60,9 +62,11 @@ onBeforeUnmount(() => clearInterval(t));
 <template>
     <Head title="On-site check-in" />
     <PageHeader :title="`On-site check-in · ${pollingPlace}`" :crumbs="[{ label: 'Voting' }, { label: 'On-site check-in' }]">
-        <template #chip><StatusPill :tone="open ? 'ok' : 'mute'" :label="open ? 'On-site voting open' : 'On-site voting closed'" /></template>
+        <template #chip><StatusPill :tone="recoveryMode ? 'warn' : open ? 'ok' : 'mute'" :label="recoveryMode ? 'Recovery mode' : open ? 'On-site voting open' : 'On-site voting closed'" /></template>
+        <template #actions><button class="btn-secondary" @click="lockScreen">Lock screen</button></template>
     </PageHeader>
     <div class="max-w-4xl">
+        <Callout v-if="recoveryMode" class="mb-4" tone="warn">Recovery mode is active. No on-site codes can be issued until a different authorized controller approves reopening.</Callout>
         <StepIndicator :steps="['Check ID', 'Find student', 'Issue code']" :current="step" class="mb-5" />
         <label v-if="!idChecked" class="card mb-4 flex items-center gap-3 p-4 text-[15px]"
             ><input v-model="idChecked" type="checkbox" class="accent-brand-700 size-5" />I checked the student's CMU ID in person.</label
@@ -160,7 +164,7 @@ onBeforeUnmount(() => clearInterval(t));
             <p class="mono text-ink-3 mt-3">for {{ issued.student_id }} · expires {{ fmtTime(issued.expires_at) }}</p>
             <p class="text-ink-3 mt-4 text-sm">The code is not stored and cannot be shown again. Cancel it if the student leaves.</p>
         </div>
-        <template #footer><button class="btn-primary" @click="showCode = false">Done, code given</button></template>
+        <template #footer><button class="btn-primary" @click="lockScreen">Done, lock screen</button></template>
     </Modal>
 
     <Modal

@@ -40,7 +40,8 @@ class PollingController extends Controller
         return Inertia::render('admin/voting/CheckIn', [
             'student' => $student,
             'query' => $request->query('student_id'),
-            'open' => $election->channelOpen('onsite'),
+            'open' => $election->channelOpen('onsite', $user->college),
+            'recoveryMode' => $election->recovery_mode,
             'pollingPlace' => $user->collegeRecord?->polling_place ?? $user->polling_place ?? $user->college,
             'issued' => session('issued_code'),
             'codes' => $codes->map(fn (LoginCode $c) => ['id' => $c->id, 'time' => $c->created_at->toIso8601String(), 'student_id' => $c->owner_id, 'masked' => '••• '.$c->code_hint, 'status' => $c->displayStatus()]),

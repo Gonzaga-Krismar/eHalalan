@@ -23,6 +23,7 @@ Route::middleware('throttle:public')->group(function () {
     Route::get('/parties', [Public\CandidateController::class, 'parties']);
     Route::get('/parties/{party}', [Public\CandidateController::class, 'party']);
     Route::get('/results', [Public\ResultsController::class, 'index']);
+    Route::get('/live-tally', Public\LiveTallyController::class);
     Route::get('/receipt', [Public\ResultsController::class, 'receiptForm']);
     Route::post('/receipt', [Public\ResultsController::class, 'receiptCheck'])->middleware('throttle:codes');
 });
@@ -94,7 +95,7 @@ Route::post('/admin/logout', [Staff\AuthController::class, 'logout']);
 /*
 | Contract routes outside /admin (Table 2.6 #6)
 */
-Route::post('/polling/codes', [Admin\PollingController::class, 'issue'])->middleware(['staff', 'permission:polling.checkin']);
+Route::post('/polling/codes', [Admin\PollingController::class, 'issue'])->middleware(['staff', 'permission:polling.checkin', 'polling.pin']);
 
 /*
 | Staff console
@@ -179,16 +180,42 @@ Route::middleware('staff')->prefix('admin')->group(function () {
 
     // Voting (FR-20..30)
     Route::middleware('permission:polling.checkin')->group(function () {
-        Route::get('/polling', [Admin\PollingController::class, 'index']);
-        Route::post('/polling/codes/{code}/cancel', [Admin\PollingController::class, 'cancel']);
-        Route::post('/polling/mismatch', [Admin\PollingController::class, 'mismatch']);
+        Route::get('/polling/pin', [Admin\PollingPinController::class, 'show']);
+        Route::post('/polling/pin/set', [Admin\PollingPinController::class, 'set']);
+        Route::post('/polling/pin/verify', [Admin\PollingPinController::class, 'verify'])->middleware('throttle:verify');
+        Route::post('/polling/pin/lock', [Admin\PollingPinController::class, 'lock']);
+        Route::middleware('polling.pin')->group(function () {
+            Route::get('/polling', [Admin\PollingController::class, 'index']);
+            Route::post('/polling/codes/{code}/cancel', [Admin\PollingController::class, 'cancel']);
+            Route::post('/polling/mismatch', [Admin\PollingController::class, 'mismatch']);
+        });
     });
-    Route::middleware('permission:voting.control')->group(function () {
-        Route::get('/voting/control', [Admin\VotingControlController::class, 'index']);
-        Route::post('/voting/control', [Admin\VotingControlController::class, 'act']);
+    Route::middleware('permission:polling.manage')->group(function () {
+        Route::get('/voting/polling-places', [Admin\PollingPlaceController::class, 'index']);
+        Route::post('/voting/polling-places/{college:code}/officers', [Admin\PollingPlaceController::class, 'assign']);
+        Route::delete('/voting/polling-places/{college:code}/officers/{officer}', [Admin\PollingPlaceController::class, 'remove']);
+    });
+    Route::get('/voting/control', [Admin\VotingControlController::class, 'index'])->middleware('permission:voting.view');
+    Route::post('/voting/control', [Admin\VotingControlController::class, 'act'])->middleware('permission:voting.control');
+    Route::post('/voting/control/place', [Admin\VotingControlController::class, 'actForPlace'])->middleware('permission:polling.manage');
+    Route::post('/voting/control/recovery', [Admin\VotingControlController::class, 'startRecovery'])->middleware('permission:voting.control.critical');
+    Route::middleware(['permission:voting.approve', 'permission:voting.control'])->group(function () {
+        Route::post('/voting/control/reopen', [Admin\VotingControlController::class, 'requestReopen']);
+        Route::post('/voting/control/reopen/approve', [Admin\VotingControlController::class, 'approveReopen']);
+        Route::post('/voting/control/reopen/cancel', [Admin\VotingControlController::class, 'cancelReopen']);
+    });
+    Route::middleware('permission:tally.publish')->group(function () {
+        Route::post('/voting/control/live-tally', [Admin\VotingControlController::class, 'requestLiveTally']);
+        Route::post('/voting/control/live-tally/approve', [Admin\VotingControlController::class, 'approveLiveTally']);
+        Route::post('/voting/control/live-tally/cancel', [Admin\VotingControlController::class, 'cancelLiveTally']);
+        Route::post('/voting/control/live-tally/state', [Admin\VotingControlController::class, 'changeLiveTally']);
     });
     Route::get('/voting/readiness', [Admin\BallotReadinessController::class, 'index'])->middleware('permission:voting.view');
-    Route::post('/voting/readiness/lock', [Admin\BallotReadinessController::class, 'lock'])->middleware('permission:voting.manage');
+    Route::middleware('permission:voting.manage')->group(function () {
+        Route::post('/voting/readiness/lock', [Admin\BallotReadinessController::class, 'lock']);
+        Route::post('/voting/readiness/test-ballot', [Admin\BallotReadinessController::class, 'runTestBallot']);
+        Route::post('/voting/readiness/email-check', [Admin\BallotReadinessController::class, 'runEmailCheck']);
+    });
     Route::middleware(['permission:voting.approve', 'permission:voting.control'])->group(function () {
         Route::post('/voting/readiness/unlock', [Admin\BallotReadinessController::class, 'requestUnlock']);
         Route::post('/voting/readiness/approve-unlock', [Admin\BallotReadinessController::class, 'approveUnlock']);

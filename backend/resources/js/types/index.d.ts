@@ -5,6 +5,8 @@ export interface ElectionSummary {
     college: string | null;
     status: 'draft' | 'open' | 'paused' | 'closed' | 'certified' | 'archived';
     status_label: string;
+    recovery_mode: boolean;
+    live_tally_status: 'off' | 'pending' | 'on' | 'paused' | 'frozen';
     is_mock: boolean;
     start_at: string;
     end_at: string;

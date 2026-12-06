@@ -1,10 +1,11 @@
 <?php
 
 use App\Models\BallotUnlockRequest;
+use App\Models\ElectionReadinessCheck;
 
 it('locks the ballot and prevents changes to election positions and settings', function () {
     $e = openElection(['status' => 'draft', 'start_at' => now()->addHour(), 'end_at' => now()->addHours(2)]);
-    $officer = staff('elecom_officer');
+    $officer = staff('chief_commissioner');
 
     actingAsStaff($officer)->post('/admin/voting/readiness/lock', ['confirmed' => true])->assertSessionHas('success');
 
@@ -29,11 +30,17 @@ it('locks the ballot and prevents changes to election positions and settings', f
 
 it('requires a different authorized staff member to approve an unlock before voting opens', function () {
     $e = openElection(['status' => 'draft', 'start_at' => now()->addHour(), 'end_at' => now()->addHours(2)]);
-    $officer = staff('elecom_officer');
     $chief = staff('chief_commissioner');
     $head = staff('canvassing_head');
+    ElectionReadinessCheck::query()->create([
+        'election_id' => $e['election']->id,
+        'key' => 'test_ballot',
+        'passed' => true,
+        'detail' => 'Test check passed.',
+        'checked_at' => now(),
+    ]);
 
-    actingAsStaff($officer)->post('/admin/voting/readiness/lock', ['confirmed' => true])->assertSessionHas('success');
+    actingAsStaff($chief)->post('/admin/voting/readiness/lock', ['confirmed' => true])->assertSessionHas('success');
     actingAsStaff($chief)->post('/admin/voting/readiness/unlock', ['reason' => 'Correct a position order'])->assertSessionHas('success');
 
     $request = BallotUnlockRequest::query()->sole();
@@ -47,7 +54,8 @@ it('requires a different authorized staff member to approve an unlock before vot
 
     expect($e['election']->fresh()->isBallotLocked())->toBeFalse()
         ->and($request->fresh()->status)->toBe('approved')
-        ->and($request->fresh()->approved_by)->toBe($head->id);
+        ->and($request->fresh()->approved_by)->toBe($head->id)
+        ->and(ElectionReadinessCheck::query()->where('election_id', $e['election']->id)->where('key', 'test_ballot')->exists())->toBeFalse();
 });
 
 it('does not open an election before the ballot is locked', function () {
@@ -65,10 +73,9 @@ it('does not open an election before the ballot is locked', function () {
 
 it('blocks unlock approval after voting has opened', function () {
     $e = openElection(['status' => 'draft', 'start_at' => now()->addHour(), 'end_at' => now()->addHours(2)]);
-    $officer = staff('elecom_officer');
     $chief = staff('chief_commissioner');
 
-    actingAsStaff($officer)->post('/admin/voting/readiness/lock', ['confirmed' => true])->assertSessionHas('success');
+    actingAsStaff($chief)->post('/admin/voting/readiness/lock', ['confirmed' => true])->assertSessionHas('success');
     actingAsStaff($chief)->post('/admin/voting/readiness/unlock', ['reason' => 'Review a ballot issue'])->assertSessionHas('success');
     $e['election']->update(['status' => 'open']);
 

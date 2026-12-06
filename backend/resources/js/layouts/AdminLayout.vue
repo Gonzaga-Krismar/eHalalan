@@ -78,6 +78,7 @@ const groups: { label: string; modules: Module[] }[] = [
                 icon: Vote,
                 items: [
                     { label: 'Readiness and ballot lock', href: '/admin/voting/readiness', perm: 'voting.view' },
+                    { label: 'Polling places', href: '/admin/voting/polling-places', perm: 'polling.manage' },
                     { label: 'On-site check-in', href: '/admin/polling', perm: 'polling.checkin' },
                     { label: 'Voting control', href: '/admin/voting/control', perm: 'voting.control' },
                     { label: 'Kiosk devices', href: '/admin/kiosks', perm: 'admin.kiosks' },

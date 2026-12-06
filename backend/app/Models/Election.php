@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Shared\Enums\ElectionStatus;
+use App\Domain\Shared\Exceptions\DomainError;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -10,12 +11,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Election extends Model
 {
     use HasFactory, HasUuids;
 
     protected $guarded = ['id'];
+
+    protected $hidden = ['live_tally_mapping', 'recovery_previous_state', 'recovery_started_by'];
 
     protected function casts(): array
     {
@@ -25,6 +29,9 @@ class Election extends Model
             'onsite_end_at' => 'datetime',
             'voter_list_frozen_at' => 'datetime',
             'ballot_locked_at' => 'datetime',
+            'recovery_mode' => 'boolean',
+            'recovery_previous_state' => 'array',
+            'recovery_started_at' => 'datetime',
             'certified_at' => 'datetime',
             'results_published_at' => 'datetime',
             'archived_at' => 'datetime',
@@ -92,6 +99,26 @@ class Election extends Model
         return $this->hasMany(BallotUnlockRequest::class);
     }
 
+    public function readinessChecks(): HasMany
+    {
+        return $this->hasMany(ElectionReadinessCheck::class);
+    }
+
+    public function votingApprovalRequests(): HasMany
+    {
+        return $this->hasMany(VotingApprovalRequest::class);
+    }
+
+    public function pollingControls(): HasMany
+    {
+        return $this->hasMany(ElectionPollingControl::class);
+    }
+
+    public function liveTallySnapshot(): HasOne
+    {
+        return $this->hasOne(LiveTallySnapshot::class);
+    }
+
     public function phase(string $key): ?ElectionPhase
     {
         return $this->phases->firstWhere('phase', $key);
@@ -116,44 +143,78 @@ class Election extends Model
         return $this->status === ElectionStatus::Open;
     }
 
-    public function channelOpen(string $channel): bool
+    public function channelOpen(string $channel, ?string $college = null): bool
     {
-        if (! $this->isOpen() || now()->lt($this->start_at)) {
+        if ($this->recovery_mode || ! $this->isOpen() || now()->lt($this->start_at)) {
             return false;
         }
 
-        return $this->channelEnabled($channel) && now()->lt($this->channelClosesAt($channel));
+        if (! $this->channelEnabled($channel)) {
+            return false;
+        }
+        if ($channel === 'onsite' && $college && ! $this->pollingPlaceEnabled($college)) {
+            return false;
+        }
+
+        return now()->lt($this->channelClosesAt($channel, $college));
     }
 
-    public function channelClosesAt(string $channel): CarbonInterface
+    public function channelClosesAt(string $channel, ?string $college = null): CarbonInterface
     {
+        if ($channel === 'onsite' && $college) {
+            $control = $this->pollingControlFor($college);
+            if ($control?->onsite_ends_at) {
+                return $control->onsite_ends_at;
+            }
+        }
+
         return $channel === 'online' ? $this->end_at : ($this->onsite_end_at ?? $this->end_at);
     }
 
-    public function gracePeriodOpen(string $channel, ?CarbonInterface $openedAt): bool
+    public function gracePeriodOpen(string $channel, ?CarbonInterface $openedAt, ?string $college = null): bool
     {
-        if (! $openedAt || ! $this->electronic_ballot_enabled || ! $this->channelEnabled($channel)) {
+        if ($this->recovery_mode || ! $openedAt || ! $this->electronic_ballot_enabled || ! $this->channelEnabled($channel)) {
             return false;
         }
         if (! in_array($this->status, [ElectionStatus::Open, ElectionStatus::Closed], true)) {
             return false;
         }
+        if ($channel === 'onsite' && $college) {
+            $control = $this->pollingControlFor($college);
+            if ($control && ! $control->onsite_enabled && ! $control->closed_at) {
+                return false;
+            }
+        }
 
-        $closesAt = $this->channelClosesAt($channel);
+        $closesAt = $this->channelClosesAt($channel, $college);
 
         return $openedAt->lte($closesAt)
             && now()->gte($closesAt)
             && now()->lt($closesAt->copy()->addMinutes($this->grace_minutes));
     }
 
-    public function channelAcceptsBallot(string $channel, ?CarbonInterface $openedAt): bool
+    public function channelAcceptsBallot(string $channel, ?CarbonInterface $openedAt, ?string $college = null): bool
     {
-        return $this->channelOpen($channel) || $this->gracePeriodOpen($channel, $openedAt);
+        return $this->channelOpen($channel, $college) || $this->gracePeriodOpen($channel, $openedAt, $college);
     }
 
     private function channelEnabled(string $channel): bool
     {
         return $channel === 'online' ? $this->online_enabled : $this->onsite_enabled;
+    }
+
+    private function pollingPlaceEnabled(string $college): bool
+    {
+        $control = $this->pollingControlFor($college);
+
+        return ! $control || ($control->onsite_enabled && ! $control->closed_at);
+    }
+
+    private function pollingControlFor(string $college): ?ElectionPollingControl
+    {
+        return $this->relationLoaded('pollingControls')
+            ? $this->pollingControls->firstWhere('college', $college)
+            : $this->pollingControls()->where('college', $college)->first();
     }
 
     public function isFrozen(): bool
@@ -169,7 +230,7 @@ class Election extends Model
     public function assertBallotUnlocked(): void
     {
         if ($this->isBallotLocked()) {
-            throw new \App\Domain\Shared\Exceptions\DomainError('ballot_locked', 'The ballot is locked. A two-person unlock is required before making changes.', 423);
+            throw new DomainError('ballot_locked', 'The ballot is locked. A two-person unlock is required before making changes.', 423);
         }
     }
 

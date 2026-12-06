@@ -7,6 +7,7 @@ use App\Domain\Shared\Exceptions\DomainError;
 use App\Domain\Shared\Services\Audit;
 use App\Models\BallotUnlockRequest;
 use App\Models\Election;
+use App\Models\ElectionReadinessCheck;
 use App\Models\User;
 use App\Models\VoterImport;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,7 @@ class BallotLock
 
             $election->update(['ballot_locked_at' => null, 'ballot_locked_by' => null]);
             $request->update(['status' => 'approved', 'approved_by' => $by->id, 'approved_at' => now()]);
+            ElectionReadinessCheck::query()->where('election_id', $election->id)->where('key', 'test_ballot')->delete();
             Audit::log('Approved ballot unlock requested by '.$request->requester?->auditLabel().': '.$request->reason, 'voting', $request, 'success', ['election_id' => $election->id], $by);
 
             return $request->fresh();
