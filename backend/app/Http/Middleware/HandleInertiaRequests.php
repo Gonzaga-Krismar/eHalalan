@@ -2,49 +2,52 @@
 
 namespace App\Http\Middleware;
 
-use Illuminate\Foundation\Inspiring;
+use App\Models\Election;
+use App\Models\Setting;
+use App\Support\Context;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
-    public function version(Request $request): ?string
-    {
-        return parent::version($request);
-    }
-
-    /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
-        [$message, $author] = str(Inspiring::quotes()->random())->explode('-');
+        $staff = Auth::guard('web')->user();
+        $voter = Auth::guard('voter')->user();
 
-        return array_merge(parent::share($request), [
+        return [
             ...parent::share($request),
-            'name' => config('app.name'),
-            'quote' => ['message' => trim($message), 'author' => trim($author)],
+            'appName' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'staff' => $staff && $request->session()->get('staff_2fa_passed') ? [
+                    'id' => $staff->id,
+                    'full_name' => $staff->full_name,
+                    'email' => $staff->email,
+                    'title' => $staff->auditLabel(),
+                    'college' => $staff->college,
+                    'roles' => $staff->getRoleNames(),
+                    'permissions' => $staff->getAllPermissions()->pluck('name'),
+                ] : null,
+                'voter' => $voter ? [
+                    'student_id' => $voter->student_id,
+                    'full_name' => $voter->full_name,
+                    'college' => $voter->college,
+                    'activation' => $voter->activationStatus(),
+                    'kiosk' => (bool) $request->session()->get('kiosk_voter'),
+                ] : null,
             ],
-        ]);
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+                'dev_code' => fn () => config('ehalalan.dev_show_codes') ? $request->session()->get('dev_code') : null,
+            ],
+            'election' => fn () => Context::summary(Election::current()),
+            'adminElection' => fn () => $staff && $request->is('admin*') ? Context::summary(Context::adminElection()) : null,
+            'elections' => fn () => $staff && $request->is('admin*') ? Election::query()->orderByDesc('start_at')->get(['id', 'name', 'status', 'is_mock']) : [],
+            'readOnly' => fn () => (bool) Setting::get('read_only', false),
+        ];
     }
 }

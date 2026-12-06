@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Http\Controllers\Voter;
+
+use App\Domain\Shared\Exceptions\DomainError;
+use App\Domain\Shared\Services\Audit;
+use App\Domain\Voting\Services\BallotBuilder;
+use App\Domain\Voting\Services\BallotSubmission;
+use App\Domain\Voting\Services\OnsiteCodes;
+use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureKiosk;
+use App\Models\Election;
+use App\Models\KioskDevice;
+use App\Models\Setting;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+
+/** On-site kiosk (A.14, A.15). The officer never sees the ballot; the device keeps no ballot data. */
+class KioskController extends Controller
+{
+    public function pair(string $token)
+    {
+        $device = KioskDevice::query()->where('token_hash', hash('sha256', $token))->whereNull('revoked_at')->firstOrFail();
+        $device->update(['paired_at' => now(), 'last_seen_at' => now()]);
+        Audit::log("Paired kiosk device {$device->name}", 'voting', $device);
+
+        return redirect('/onsite')->withCookie(Cookie::forever(EnsureKiosk::COOKIE, $token, null, null, app()->isProduction(), true, false, 'strict'));
+    }
+
+    public function start(Request $request)
+    {
+        $this->endVoterSession($request);
+        /** @var KioskDevice $device */
+        $device = $request->attributes->get('kiosk');
+        $election = Election::current();
+
+        return Inertia::render('onsite/Start', [
+            'device' => ['name' => $device->name, 'college' => $device->college, 'college_name' => $device->collegeRecord()->value('name'), 'polling_place' => $device->collegeRecord()->value('polling_place')],
+            'open' => (bool) $election?->channelOpen('onsite'),
+            'electionName' => $election?->name,
+        ]);
+    }
+
+    public function redeem(Request $request, OnsiteCodes $onsite)
+    {
+        $data = $request->validate(['student_id' => ['required', 'string', 'max:20'], 'code' => ['required', 'string', 'max:12']]);
+        $election = Election::current() ?? throw new DomainError('voting_closed', 'There is no election right now.', 403);
+        $voter = $onsite->redeem($request->attributes->get('kiosk'), $election, $data['student_id'], $data['code']);
+
+        Auth::guard('voter')->login($voter);
+        $request->session()->regenerate();
+        $request->session()->put('kiosk_voter', true);
+
+        return redirect('/onsite/ballot');
+    }
+
+    public function ballot(Request $request, BallotBuilder $builder)
+    {
+        $voter = Auth::guard('voter')->user();
+        if (! $voter || ! $request->session()->get('kiosk_voter')) {
+            return redirect('/onsite');
+        }
+        $election = Election::current() ?? throw new DomainError('voting_closed', 'There is no election right now.', 403);
+        $builder->assertCanVote($election, $voter, 'onsite');
+        $device = $request->attributes->get('kiosk');
+
+        return Inertia::render('voter/Ballot', [
+            'mode' => 'kiosk',
+            'electionName' => $election->name,
+            'endsAt' => ($election->onsite_end_at ?? $election->end_at)->toIso8601String(),
+            'college' => $voter->collegeRecord()->value('name') ?? $voter->college,
+            'positions' => $builder->build($election, $voter),
+            'idempotencyKey' => (string) Str::uuid(),
+            'submitUrl' => '/onsite/ballot/submit',
+            'kiosk' => ['name' => $device->name, 'college_name' => $device->collegeRecord()->value('name'), 'reset_seconds' => (int) Setting::get('kiosk_reset_seconds', 9)],
+        ]);
+    }
+
+    public function submit(Request $request, BallotSubmission $submission)
+    {
+        return BallotController::handleSubmit($request, $submission, 'onsite');
+    }
+
+    public function reset(Request $request)
+    {
+        $this->endVoterSession($request);
+
+        return redirect('/onsite');
+    }
+
+    private function endVoterSession(Request $request): void
+    {
+        if (Auth::guard('voter')->check() || $request->session()->has('kiosk_voter')) {
+            Auth::guard('voter')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+    }
+}

@@ -44,6 +44,7 @@ return [
 
         'mysql' => [
             'driver' => 'mysql',
+            'dump' => ['dump_binary_path' => env('DB_DUMP_BINARY_PATH'), 'use_single_transaction' => true],
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
