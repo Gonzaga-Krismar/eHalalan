@@ -10,7 +10,7 @@ import AdminLayout from '@/layouts/AdminLayout.vue';
 import { fmtTime } from '@/lib/format';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Search } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 defineOptions({ layout: AdminLayout });
 type Student = {
@@ -42,7 +42,12 @@ const issue = () => router.post('/polling/codes', { student_id: props.student!.s
 const cancel = (id: string) => router.post(`/admin/polling/codes/${id}/cancel`, {}, { preserveScroll: true });
 const mismatchOpen = ref(false);
 const mismatch = useForm({ student_id: props.student?.student_id ?? '', details: '' });
-const showCode = ref(!!props.issued);
+const showCode = ref(false);
+watch(
+    () => props.issued?.code,
+    (c) => c && (showCode.value = true),
+    { immediate: true },
+);
 const label: Record<string, string> = { waiting: 'Waiting', used: 'Used', expired: 'Expired', cancelled: 'Cancelled' };
 const ord = (n?: number) => (n ? `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'} year` : '');
 
