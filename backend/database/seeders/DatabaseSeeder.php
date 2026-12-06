@@ -36,6 +36,21 @@ class DatabaseSeeder extends Seeder
             $u->syncRoles([$role]);
         }
 
+        foreach (Synthetic::COLLEGES as [$code]) {
+            if ($code === 'CISC') {
+                continue;
+            }
+
+            $officer = User::query()->updateOrCreate(['email' => 'polling.'.strtolower($code).'@ehalalan.test'], [
+                'full_name' => "Polling Officer {$code}",
+                'password' => self::DEV_PASSWORD,
+                'college' => $code,
+                'is_active' => true,
+                'email_verified_at' => now(),
+            ]);
+            $officer->syncRoles(['polling_officer']);
+        }
+
         $this->call(DemoElectionSeeder::class);
     }
 }

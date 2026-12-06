@@ -59,6 +59,7 @@ Every staff account uses the password **`Ehalalan#2027`**, then a 6-digit code (
 
 Students sign in at `/vote` with a student ID. About 60% of the 1,982 seeded students are activated, for example `2023-00116`. Find more with `php artisan tinker`:
 `App\Models\Voter::whereNotNull('activated_at')->value('student_id')`.
+Polling officers are seeded for every college with the shared development password; use `polling.<college-code>@ehalalan.test` (for example, `polling.ca@ehalalan.test`) for the corresponding polling place.
 
 ## Demo commands
 

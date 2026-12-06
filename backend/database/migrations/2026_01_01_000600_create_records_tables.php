@@ -66,7 +66,7 @@ return new class extends Migration
             $table->foreignUuid('done_by')->nullable()->constrained('users')->nullOnDelete();
         });
 
-        // Append-only. The model refuses update/delete; MySQL/MariaDB triggers refuse them too.
+        // Append-only. The model and database refuse update/delete.
         Schema::create('audit_logs', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('actor_type', 10); // staff|voter|system
@@ -89,12 +89,18 @@ return new class extends Migration
         if (in_array(DB::getDriverName(), ['mysql', 'mariadb'])) {
             DB::unprepared("CREATE TRIGGER audit_logs_no_update BEFORE UPDATE ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs is append-only'");
             DB::unprepared("CREATE TRIGGER audit_logs_no_delete BEFORE DELETE ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_logs is append-only'");
+        } elseif (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER audit_logs_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END");
+            DB::unprepared("CREATE TRIGGER audit_logs_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'audit_logs is append-only'); END");
         }
     }
 
     public function down(): void
     {
         if (in_array(DB::getDriverName(), ['mysql', 'mariadb'])) {
+            DB::unprepared('DROP TRIGGER IF EXISTS audit_logs_no_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS audit_logs_no_delete');
+        } elseif (DB::getDriverName() === 'sqlite') {
             DB::unprepared('DROP TRIGGER IF EXISTS audit_logs_no_update');
             DB::unprepared('DROP TRIGGER IF EXISTS audit_logs_no_delete');
         }
