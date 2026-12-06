@@ -2,47 +2,55 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Domain\Shared\Enums\StaffRole;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Traits\HasRoles;
 
+/** Staff account (ELECOM, college reps, polling officers, party reps, system admin). */
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, HasRoles, HasUuids, Notifiable;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
-    protected $fillable = [
-        'name',
-        'email',
-        'password',
-    ];
+    protected $guarded = ['id'];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
-    protected $hidden = [
-        'password',
-        'remember_token',
-    ];
+    protected $hidden = ['password', 'remember_token'];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
+    }
+
+    public function party(): BelongsTo
+    {
+        return $this->belongsTo(Party::class);
+    }
+
+    public function collegeRecord(): BelongsTo
+    {
+        return $this->belongsTo(College::class, 'college', 'code');
+    }
+
+    /** Label shown in the audit log "Who" column, e.g. "Chief Commissioner" or "Collegiate Comm., CAS". */
+    public function auditLabel(): string
+    {
+        if ($this->title) {
+            return $this->title;
+        }
+        $role = $this->getRoleNames()->first();
+
+        return match ($role) {
+            'college_rep' => 'Collegiate Comm., '.$this->college,
+            'polling_officer' => 'Polling officer, '.$this->college,
+            default => StaffRole::tryFrom((string) $role)?->label() ?? 'Staff',
+        };
     }
 }
