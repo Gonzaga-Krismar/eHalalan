@@ -50,6 +50,7 @@ Route::post('/login/verify', [Voter\LoginController::class, 'verify'])->middlewa
 Route::post('/vote/logout', [Voter\LoginController::class, 'logout']);
 // Outside the voter middleware so a retry after a lost response can still fetch its receipt by idempotency key.
 Route::post('/ballot/submit', [Voter\BallotController::class, 'submit'])->middleware('throttle:submit'); // #8
+Route::get('/ballot/status', [Voter\BallotController::class, 'submissionStatus'])->middleware('throttle:submit');
 
 Route::middleware('voter')->group(function () {
     Route::get('/me', [Voter\AccountController::class, 'show']);
@@ -57,6 +58,7 @@ Route::middleware('voter')->group(function () {
     Route::post('/complaints', [Voter\AccountController::class, 'fileComplaint']);
 
     Route::get('/ballot', [Voter\BallotController::class, 'show']);                 // #7
+    Route::post('/ballot/open', [Voter\BallotController::class, 'open']);
 
     Route::get('/candidacy', [Voter\CandidacyController::class, 'show']);
     Route::post('/candidacy', [Voter\CandidacyController::class, 'store']);         // #9
@@ -75,6 +77,7 @@ Route::middleware('kiosk')->prefix('onsite')->group(function () {
     Route::get('/', [Voter\KioskController::class, 'start']);
     Route::post('/start', [Voter\KioskController::class, 'redeem'])->middleware('throttle:verify');
     Route::get('/ballot', [Voter\KioskController::class, 'ballot']);
+    Route::post('/ballot/open', [Voter\KioskController::class, 'open']);
     Route::post('/ballot/submit', [Voter\KioskController::class, 'submit']);
     Route::post('/reset', [Voter\KioskController::class, 'reset']);
 });
@@ -125,6 +128,7 @@ Route::middleware('staff')->prefix('admin')->group(function () {
         Route::post('/colleges', [Admin\ElectionController::class, 'storeCollege']);
         Route::put('/colleges/{college}', [Admin\ElectionController::class, 'updateCollege']);
     });
+    Route::get('/elections/{election}/preview', [Admin\ElectionController::class, 'preview'])->middleware('permission:voting.view');
 
     // Candidacy (FR-06..12)
     Route::middleware('permission:candidacy.screen')->group(function () {
@@ -182,6 +186,13 @@ Route::middleware('staff')->prefix('admin')->group(function () {
     Route::middleware('permission:voting.control')->group(function () {
         Route::get('/voting/control', [Admin\VotingControlController::class, 'index']);
         Route::post('/voting/control', [Admin\VotingControlController::class, 'act']);
+    });
+    Route::get('/voting/readiness', [Admin\BallotReadinessController::class, 'index'])->middleware('permission:voting.view');
+    Route::post('/voting/readiness/lock', [Admin\BallotReadinessController::class, 'lock'])->middleware('permission:voting.manage');
+    Route::middleware(['permission:voting.approve', 'permission:voting.control'])->group(function () {
+        Route::post('/voting/readiness/unlock', [Admin\BallotReadinessController::class, 'requestUnlock']);
+        Route::post('/voting/readiness/approve-unlock', [Admin\BallotReadinessController::class, 'approveUnlock']);
+        Route::post('/voting/readiness/cancel-unlock', [Admin\BallotReadinessController::class, 'cancelUnlock']);
     });
     Route::middleware('permission:admin.kiosks')->group(function () {
         Route::get('/kiosks', [Admin\KioskController::class, 'index']);

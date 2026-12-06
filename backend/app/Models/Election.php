@@ -24,6 +24,7 @@ class Election extends Model
             'end_at' => 'datetime',
             'onsite_end_at' => 'datetime',
             'voter_list_frozen_at' => 'datetime',
+            'ballot_locked_at' => 'datetime',
             'certified_at' => 'datetime',
             'results_published_at' => 'datetime',
             'archived_at' => 'datetime',
@@ -31,6 +32,7 @@ class Election extends Model
             'online_enabled' => 'boolean',
             'onsite_enabled' => 'boolean',
             'electronic_ballot_enabled' => 'boolean',
+            'grace_minutes' => 'integer',
             'is_mock' => 'boolean',
         ];
     }
@@ -80,6 +82,16 @@ class Election extends Model
         return $this->belongsTo(User::class, 'certified_by');
     }
 
+    public function ballotLocker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ballot_locked_by');
+    }
+
+    public function ballotUnlockRequests(): HasMany
+    {
+        return $this->hasMany(BallotUnlockRequest::class);
+    }
+
     public function phase(string $key): ?ElectionPhase
     {
         return $this->phases->firstWhere('phase', $key);
@@ -110,14 +122,55 @@ class Election extends Model
             return false;
         }
 
-        return $channel === 'online'
-            ? $this->online_enabled && now()->lt($this->end_at)
-            : $this->onsite_enabled && now()->lt($this->onsite_end_at ?? $this->end_at);
+        return $this->channelEnabled($channel) && now()->lt($this->channelClosesAt($channel));
+    }
+
+    public function channelClosesAt(string $channel): CarbonInterface
+    {
+        return $channel === 'online' ? $this->end_at : ($this->onsite_end_at ?? $this->end_at);
+    }
+
+    public function gracePeriodOpen(string $channel, ?CarbonInterface $openedAt): bool
+    {
+        if (! $openedAt || ! $this->electronic_ballot_enabled || ! $this->channelEnabled($channel)) {
+            return false;
+        }
+        if (! in_array($this->status, [ElectionStatus::Open, ElectionStatus::Closed], true)) {
+            return false;
+        }
+
+        $closesAt = $this->channelClosesAt($channel);
+
+        return $openedAt->lte($closesAt)
+            && now()->gte($closesAt)
+            && now()->lt($closesAt->copy()->addMinutes($this->grace_minutes));
+    }
+
+    public function channelAcceptsBallot(string $channel, ?CarbonInterface $openedAt): bool
+    {
+        return $this->channelOpen($channel) || $this->gracePeriodOpen($channel, $openedAt);
+    }
+
+    private function channelEnabled(string $channel): bool
+    {
+        return $channel === 'online' ? $this->online_enabled : $this->onsite_enabled;
     }
 
     public function isFrozen(): bool
     {
         return $this->voter_list_frozen_at !== null && now()->gte($this->voter_list_frozen_at);
+    }
+
+    public function isBallotLocked(): bool
+    {
+        return $this->ballot_locked_at !== null;
+    }
+
+    public function assertBallotUnlocked(): void
+    {
+        if ($this->isBallotLocked()) {
+            throw new \App\Domain\Shared\Exceptions\DomainError('ballot_locked', 'The ballot is locked. A two-person unlock is required before making changes.', 423);
+        }
     }
 
     /** Positions on a student's ballot: university-wide plus their own college's (FR-23). */

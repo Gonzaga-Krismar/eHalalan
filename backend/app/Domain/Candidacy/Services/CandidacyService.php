@@ -36,6 +36,7 @@ class CandidacyService
     /** @param array<string, UploadedFile> $documents doc_type => file */
     public function file(Voter $voter, Election $election, array $data, array $documents): Candidate
     {
+        $election->assertBallotUnlocked();
         if (! $this->filingOpen($election)) {
             throw new DomainError('filing_closed', 'Filing of candidacy is closed.', 403);
         }
@@ -91,6 +92,7 @@ class CandidacyService
     /** Corrections after a deficiency notice: replace the listed documents and send back for review. */
     public function resubmit(Candidate $candidate, array $documents, ?string $platform): Candidate
     {
+        $candidate->election->assertBallotUnlocked();
         if ($candidate->status !== CandidateStatus::NeedsCorrection) {
             throw new DomainError('invalid_state', 'This application is not waiting for corrections.', 409);
         }
@@ -118,6 +120,7 @@ class CandidacyService
 
     public function withdraw(Candidate $candidate): void
     {
+        $candidate->election->assertBallotUnlocked();
         if (in_array($candidate->status, [CandidateStatus::Withdrawn, CandidateStatus::Rejected], true)) {
             throw new DomainError('invalid_state', 'This application cannot be withdrawn.', 409);
         }
@@ -128,6 +131,7 @@ class CandidacyService
 
     public function uploadPhoto(Candidate $candidate, UploadedFile $file): void
     {
+        $candidate->election->assertBallotUnlocked();
         $path = $this->put("photos/{$candidate->id}", $file);
         $candidate->update(['photo_path' => $path, 'photo_status' => 'pending']);
         Audit::log('Uploaded candidate photo for approval', 'candidacy', $candidate);
@@ -135,6 +139,7 @@ class CandidacyService
 
     public function uploadMaterial(?Candidate $candidate, ?Party $party, string $title, UploadedFile $file): CampaignMaterial
     {
+        $candidate?->election->assertBallotUnlocked();
         $owner = $candidate ? "candidate-{$candidate->id}" : "party-{$party->id}";
         $material = CampaignMaterial::query()->create([
             'candidate_id' => $candidate?->id,
@@ -162,6 +167,7 @@ class CandidacyService
 
     public function reviewPhoto(Candidate $candidate, bool $approve, User $by): void
     {
+        $candidate->election->assertBallotUnlocked();
         if ($approve && $candidate->photo_path) {
             Storage::disk('public')->put($candidate->photo_path, Storage::disk('local')->get($candidate->photo_path));
         }

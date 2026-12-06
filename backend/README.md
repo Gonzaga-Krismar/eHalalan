@@ -5,6 +5,8 @@ Election management and voting system of the ELECOM, CMU Supreme Student Council
 - One student, one counted ballot (database constraint + one transaction).
 - Ballots are anonymous: nothing links a ballot to a student, not even for administrators.
 - A receipt is shown only after the vote is committed.
+- If a submit response is lost, the voter can safely retry with the same idempotency key or check for a committed receipt; neither path exposes ballot choices.
+- Ballots opened before their channel closes may be submitted during the election's configured grace period.
 - Every important action goes to an append-only audit log.
 
 ## Set up on Windows with XAMPP

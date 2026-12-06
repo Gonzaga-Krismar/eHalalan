@@ -21,6 +21,7 @@ class ScreeningService
 
     public function open(Candidate $c, User $by): void
     {
+        $c->election->assertBallotUnlocked();
         if ($c->status === CandidateStatus::Pending) {
             $c->update(['status' => CandidateStatus::InReview]);
             Audit::log("Opened application of {$c->full_name} for review", 'candidacy', $c, 'success', [], $by);
@@ -78,6 +79,7 @@ class ScreeningService
 
     private function assertReviewable(Candidate $c): void
     {
+        $c->election->assertBallotUnlocked();
         if (! $c->status->isReviewable()) {
             throw new DomainError('invalid_state', "This application is {$c->status->label()} and cannot be changed.", 409);
         }

@@ -47,6 +47,9 @@ class VotingControl
             switch ($action) {
                 case 'open':
                     $this->expect($status, [ElectionStatus::Draft], 'Voting can only be opened before it starts.');
+                    if (! $election->isBallotLocked()) {
+                        throw new DomainError('ballot_unlocked', 'Lock the ballot before opening voting.', 409);
+                    }
                     $election->status = ElectionStatus::Open;
                     break;
                 case 'pause_onsite':
@@ -78,9 +81,16 @@ class VotingControl
             if ($action === 'open' && $election->start_at->isFuture()) {
                 $election->start_at = now();
             }
-            if ($action === 'close' && $election->end_at->isFuture()) {
-                $meta['scheduled_end'] = $election->end_at->toIso8601String();
-                $election->end_at = now();
+            if ($action === 'close') {
+                $closedAt = now();
+                if ($election->end_at->isFuture()) {
+                    $meta['scheduled_end'] = $election->end_at->toIso8601String();
+                    $election->end_at = $closedAt;
+                }
+                if ($election->onsite_end_at?->isFuture()) {
+                    $meta['scheduled_onsite_end'] = $election->onsite_end_at->toIso8601String();
+                    $election->onsite_end_at = $closedAt;
+                }
             }
             $election->save();
 
@@ -132,6 +142,7 @@ class VotingControl
     public function tick(): void
     {
         Election::query()->where('status', ElectionStatus::Draft->value)
+            ->whereNotNull('ballot_locked_at')
             ->where('electronic_ballot_enabled', true)
             ->where('start_at', '<=', now())->where('end_at', '>', now())
             ->each(fn (Election $e) => $this->act($e, 'open', 'Scheduled opening', null));

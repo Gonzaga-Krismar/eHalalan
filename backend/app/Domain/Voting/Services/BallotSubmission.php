@@ -12,6 +12,7 @@ use App\Models\SubmissionToken;
 use App\Models\Voter;
 use App\Models\VoteReceipt;
 use App\Models\VoterParticipation;
+use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -31,8 +32,14 @@ class BallotSubmission
      * @param  array<string, array<int, string>>  $selections  position_id => candidate ids ([] = left blank)
      * @return array{receipt_code: string, replayed: bool}
      */
-    public function submit(Voter $voter, Election $election, array $selections, string $idempotencyKey, string $channel): array
-    {
+    public function submit(
+        Voter $voter,
+        Election $election,
+        array $selections,
+        string $idempotencyKey,
+        string $channel,
+        ?CarbonInterface $openedAt = null,
+    ): array {
         $keyHash = SubmissionToken::hashKey($election->id.'|'.$idempotencyKey);
 
         if ($code = $this->replay($keyHash, $voter->student_id)) {
@@ -40,7 +47,7 @@ class BallotSubmission
         }
 
         try {
-            $code = DB::transaction(fn () => $this->record($voter->student_id, $election->id, $selections, $keyHash, $channel), 3);
+            $code = DB::transaction(fn () => $this->record($voter->student_id, $election->id, $selections, $keyHash, $channel, $openedAt), 3);
         } catch (UniqueConstraintViolationException $e) {
             // Usually a parallel request for the same voter committed first. Only say "already voted"
             // when a participation really exists; any other collision saved nothing and is safe to retry.
@@ -70,11 +77,17 @@ class BallotSubmission
         return ['receipt_code' => $code, 'replayed' => false];
     }
 
-    private function record(string $studentId, string $electionId, array $selections, string $keyHash, string $channel): string
-    {
+    private function record(
+        string $studentId,
+        string $electionId,
+        array $selections,
+        string $keyHash,
+        string $channel,
+        ?CarbonInterface $openedAt,
+    ): string {
         // Shared locks: many ballots may proceed together, but closing voting waits for them to finish.
         $election = Election::query()->whereKey($electionId)->sharedLock()->first();
-        if (! $election || ! $election->channelOpen($channel)) {
+        if (! $election || ! $election->channelAcceptsBallot($channel, $openedAt)) {
             throw new DomainError('voting_closed', 'Voting is not open right now.', 403);
         }
         if (! $election->electronic_ballot_enabled) {

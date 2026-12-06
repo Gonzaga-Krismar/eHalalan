@@ -53,6 +53,32 @@ it('lets a student vote on-site once and blocks a later remote ballot', function
     expect(Ballot::count())->toBe(1);
 });
 
+it('keeps an on-site ballot session valid through its grace period after the kiosk timeout', function () {
+    $e = openElection([
+        'end_at' => now()->addMinutes(5),
+        'onsite_end_at' => now()->addMinutes(5),
+        'grace_minutes' => 10,
+    ]);
+    [, $token] = kiosk();
+    $officer = staff('polling_officer');
+    $v = voter();
+    $code = actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
+    $this->app['auth']->forgetGuards();
+
+    $this->withCookie(EnsureKiosk::COOKIE, $token)->post('/onsite/start', ['student_id' => $v->student_id, 'code' => $code])->assertRedirect('/onsite/ballot');
+    $this->withCookie(EnsureKiosk::COOKIE, $token)->get('/onsite/ballot')->assertOk();
+    $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/ballot/open')->assertOk()->assertJson(['opened' => true]);
+
+    $this->travel(13)->minutes();
+
+    $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/ballot/submit', [
+        'idempotency_key' => (string) Str::uuid(),
+        'selections' => validSelections($e),
+    ])->assertCreated();
+
+    expect(Ballot::count())->toBe(1)->and(VoterParticipation::first()->channel)->toBe('onsite');
+});
+
 it('refuses /onsite on unregistered devices and resets the kiosk after a ballot', function () {
     openElection();
     $this->get('/onsite')->assertStatus(403);
