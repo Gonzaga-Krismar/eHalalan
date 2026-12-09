@@ -108,6 +108,18 @@ class DemoElectionSeeder extends Seeder
             ['College Councilor CAS', 0, 'qualified'], ['College Councilor CAS', 1, 'qualified'],
             ['College Councilor CBM', 2, 'pending'], ['College Councilor COE', 1, 'qualified'], ['College Councilor COE', 0, 'qualified'],
         ];
+        $qualifiedByPosition = collect($plan)
+            ->filter(fn (array $candidate) => $candidate[2] === 'qualified')
+            ->countBy(fn (array $candidate) => $candidate[0]);
+        foreach ($positions as $positionName => $position) {
+            if (! $position->college) {
+                continue;
+            }
+            while (($qualifiedByPosition->get($positionName, 0)) < 2) {
+                $plan[] = [$positionName, $qualifiedByPosition->get($positionName, 0) % count($parties), 'qualified'];
+                $qualifiedByPosition->put($positionName, $qualifiedByPosition->get($positionName, 0) + 1);
+            }
+        }
         $used = [];
         $pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
         foreach ($plan as $n => [$posKey, $partyIdx, $status]) {

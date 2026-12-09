@@ -8,6 +8,7 @@ import { EyeOff } from 'lucide-vue-next';
 defineProps<{
     device: { name: string; college: string; college_name: string; polling_place: string | null };
     open: boolean;
+    recoveryMode: boolean;
     electionName: string | null;
 }>();
 const form = useForm({ student_id: '', code: '' });
@@ -28,7 +29,8 @@ const submit = () => form.post('/onsite/start', { onError: () => form.reset('cod
                 <p class="text-ink-3 mt-4 text-sm">{{ device.polling_place }} · {{ device.name }}</p>
             </div>
             <form class="card card-pad space-y-5 sm:p-8" @submit.prevent="submit">
-                <Callout v-if="!open" tone="warn">On-site voting is not open right now.</Callout>
+                <Callout v-if="recoveryMode" tone="warn">Voting is closed for now while election records are reconciled. Ask the polling officer for an update.</Callout>
+                <Callout v-else-if="!open" tone="warn">On-site voting is not open right now.</Callout>
                 <div>
                     <label class="label text-base" for="sid">Student ID</label>
                     <input

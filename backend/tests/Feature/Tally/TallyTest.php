@@ -73,8 +73,7 @@ it('publishes results only after four-eyes certification, never while voting is 
     expect($report->reconciled)->toBeTrue()->and($report->receipts_count)->toBe(3)->and($report->ballots_count)->toBe(3);
     actingAsStaff($preparer)->post("/admin/tally/canvass/{$report->id}/send")->assertSessionHas('success');
 
-    // The preparer holds no certify permission; give it to test four-eyes directly.
-    $preparer->givePermissionTo('tally.certify');
+    // The preparer cannot certify their own report, even though their role can certify another report.
     actingAsStaff($preparer)->postJson('/admin/results/certify', ['report_id' => $report->id])->assertStatus(403)->assertJson(['error' => 'four_eyes']);
     actingAsStaff(staff('elecom_officer'))->postJson('/admin/results/certify', ['report_id' => $report->id])->assertStatus(403);
 

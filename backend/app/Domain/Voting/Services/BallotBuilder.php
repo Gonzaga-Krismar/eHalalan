@@ -5,13 +5,17 @@ namespace App\Domain\Voting\Services;
 use App\Domain\Shared\Exceptions\DomainError;
 use App\Models\Election;
 use App\Models\Voter;
+use Carbon\CarbonInterface;
 
 /** Builds the ballot a student sees (FR-23, FR-24): university positions plus their own college's. */
 class BallotBuilder
 {
-    public function assertCanVote(Election $election, Voter $voter, string $channel): void
+    public function assertCanVote(Election $election, Voter $voter, string $channel, ?CarbonInterface $openedAt = null): void
     {
-        if (! $election->channelOpen($channel) || ! $election->electronic_ballot_enabled) {
+        if ($election->recovery_mode) {
+            throw new DomainError('recovery', 'Voting is temporarily closed while the election is in recovery mode.', 423);
+        }
+        if (! $election->channelAcceptsBallot($channel, $openedAt, $voter->college) || ! $election->electronic_ballot_enabled) {
             throw new DomainError('voting_closed', 'Voting is not open right now.', 403);
         }
         if (! $voter->isEligible() || ($election->scope === 'college' && $election->college !== $voter->college)) {
@@ -27,8 +31,13 @@ class BallotBuilder
 
     public function build(Election $election, Voter $voter): array
     {
+        return $this->buildForCollege($election, $voter->college);
+    }
+
+    public function buildForCollege(Election $election, ?string $college): array
+    {
         $positions = $election->positions()
-            ->where(fn ($q) => $q->whereNull('college')->orWhere('college', $voter->college))
+            ->where(fn ($q) => $q->whereNull('college')->orWhere('college', $college))
             ->with(['qualifiedCandidates.party:id,name,acronym'])
             ->get();
 

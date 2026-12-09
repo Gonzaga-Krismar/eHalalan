@@ -29,6 +29,7 @@ import { computed, ref, watch } from 'vue';
 const { props, staff, can } = useShared();
 const page = usePage();
 const path = computed(() => page.url.split('?')[0]);
+const election = computed(() => props.value.adminElection);
 const drawer = ref(false);
 watch(path, () => (drawer.value = false));
 
@@ -76,6 +77,8 @@ const groups: { label: string; modules: Module[] }[] = [
                 label: 'Voting',
                 icon: Vote,
                 items: [
+                    { label: 'Readiness and ballot lock', href: '/admin/voting/readiness', perm: 'voting.view' },
+                    { label: 'Polling places', href: '/admin/voting/polling-places', perm: 'polling.manage' },
                     { label: 'On-site check-in', href: '/admin/polling', perm: 'polling.checkin' },
                     { label: 'Voting control', href: '/admin/voting/control', perm: 'voting.control' },
                     { label: 'Kiosk devices', href: '/admin/kiosks', perm: 'admin.kiosks' },
@@ -125,13 +128,28 @@ const groups: { label: string; modules: Module[] }[] = [
 
 const visible = computed(() =>
     groups
-        .map((g) => ({ ...g, modules: g.modules.map((m) => ({ ...m, items: m.items.filter((i) => can(i.perm)) })).filter((m) => m.items.length) }))
+        .map((g) => ({
+            ...g,
+            modules: g.modules
+                .map((m) => {
+                    const items = m.items.filter((i) => can(i.perm));
+                    if (m.label === 'Voting' && can('voting.view') && election.value) {
+                        items.unshift({
+                            label: 'Ballot preview',
+                            href: `/admin/elections/${election.value.id}/preview`,
+                            perm: 'voting.view',
+                        });
+                    }
+
+                    return { ...m, items };
+                })
+                .filter((m) => m.items.length),
+        }))
         .filter((g) => g.modules.length),
 );
 const isActive = (href: string) => path.value === href || path.value.startsWith(href + '/');
 const moduleActive = (m: Module) => m.items.some((i) => isActive(i.href));
 
-const election = computed(() => props.value.adminElection);
 const switchElection = (e: Event) =>
     router.post('/admin/election/switch', { election_id: (e.target as HTMLSelectElement).value }, { preserveScroll: true });
 const dark = ref(document.documentElement.classList.contains('dark'));

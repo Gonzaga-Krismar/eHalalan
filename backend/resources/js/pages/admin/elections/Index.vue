@@ -3,6 +3,7 @@ import Modal from '@/components/ehalalan/Modal.vue';
 import PageHeader from '@/components/ehalalan/PageHeader.vue';
 import StatusPill from '@/components/ehalalan/StatusPill.vue';
 import { electionTone } from '@/components/ehalalan/status';
+import { useShared } from '@/composables/useShared';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { fmtDate, fmtNumber } from '@/lib/format';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
@@ -23,6 +24,7 @@ defineProps<{
     colleges: C[];
 }>();
 const creating = ref(false);
+const { can } = useShared();
 const form = useForm({
     name: '',
     scope: 'university',
@@ -66,7 +68,10 @@ const editCollege = (c: C) => {
                     <td class="num text-right">{{ e.positions_count }}</td>
                     <td class="num text-right">{{ fmtNumber(e.participations_count) }}</td>
                     <td><StatusPill :tone="electionTone[e.status]" :label="e.status" /></td>
-                    <td class="text-right"><Link :href="`/admin/elections/${e.id}`" class="btn-ghost btn-sm">Edit</Link></td>
+                    <td class="text-right">
+                        <Link v-if="can('voting.view')" :href="`/admin/elections/${e.id}/preview`" class="btn-ghost btn-sm">Preview</Link>
+                        <Link :href="`/admin/elections/${e.id}`" class="btn-ghost btn-sm">Edit</Link>
+                    </td>
                 </tr>
             </tbody>
         </table>

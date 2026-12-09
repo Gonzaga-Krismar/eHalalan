@@ -44,6 +44,7 @@ class MasterlistImporter
     public function store(UploadedFile $file, User $by, string $source, string $kind = 'initial'): VoterImport
     {
         $election = Election::current();
+        $election?->assertBallotUnlocked();
         if ($election?->isFrozen()) {
             throw new DomainError('list_frozen', 'The voter list is frozen. Use voter corrections, which need the Chief Commissioner\'s approval.', 409);
         }
@@ -245,7 +246,9 @@ class MasterlistImporter
         if ($import->status !== 'uploaded') {
             throw new DomainError('invalid_state', 'This import has already started.', 409);
         }
-        if (Election::current()?->isFrozen()) {
+        $election = Election::current();
+        $election?->assertBallotUnlocked();
+        if ($election?->isFrozen()) {
             throw new DomainError('list_frozen', 'The voter list is frozen.', 409);
         }
         $analysis = $this->analyze($import);
@@ -291,6 +294,11 @@ class MasterlistImporter
 
     public function importChunk(VoterImport $import, int $offset, int $limit): void
     {
+        $election = Election::current();
+        $election?->assertBallotUnlocked();
+        if ($election?->isFrozen()) {
+            throw new DomainError('list_frozen', 'The voter list is frozen.', 409);
+        }
         $rows = array_slice($this->analyze($import, true)['rows'], $offset, $limit);
         if (! $rows) {
             return;

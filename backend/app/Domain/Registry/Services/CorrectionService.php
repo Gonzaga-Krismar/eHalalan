@@ -79,6 +79,7 @@ class CorrectionService
 
     private function assertReviewable(VoterCorrection $c, User $by): void
     {
+        Election::current()?->assertBallotUnlocked();
         if (! in_array($c->status, ['pending', 'needs_approval'], true)) {
             throw new DomainError('invalid_state', 'This correction was already decided.', 409);
         }

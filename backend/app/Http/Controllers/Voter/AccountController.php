@@ -31,6 +31,7 @@ class AccountController extends Controller
             ],
             'hasVoted' => $election ? $voter->hasVoted($election) : false,
             'canVote' => $election ? $election->channelOpen('online') && ! $voter->hasVoted($election) : false,
+            'recoveryMode' => (bool) $election?->recovery_mode,
             'corrections' => VoterCorrection::query()->where('student_id', $voter->student_id)->latest()->get(['id', 'change_type', 'changes', 'status', 'note', 'review_note', 'created_at']),
             'candidacy' => $candidacy ? ['id' => $candidacy->id, 'position' => $candidacy->position->title, 'status' => $candidacy->status->value, 'status_label' => $candidacy->status->label()] : null,
             'complaintWindow' => $election ? ['open' => $incidents->withinWindow($election), 'closes_at' => $election->complaintWindowEndsAt()?->toIso8601String()] : null,

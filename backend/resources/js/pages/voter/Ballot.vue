@@ -16,12 +16,15 @@ type Candidate = { id: string; full_name: string; party: string; party_acronym: 
 type Position = { id: string; title: string; seats: number; max_votes: number; college: string | null; candidates: Candidate[] };
 const props = defineProps<{
     mode: 'online' | 'kiosk';
+    electionId: string;
     electionName: string;
     endsAt: string;
     college: string;
     positions: Position[];
     idempotencyKey: string;
+    openUrl: string;
     submitUrl: string;
+    statusUrl: string;
     kiosk?: { name: string; college_name: string; reset_seconds: number };
 }>();
 
@@ -34,6 +37,10 @@ const profile = ref<Candidate | null>(null);
 const error = ref('');
 const receipt = ref('');
 const connected = ref(true);
+const statusChecking = ref(false);
+const ballotOpened = ref(false);
+const opening = ref(false);
+const openError = ref('');
 const resetLeft = ref(props.kiosk?.reset_seconds ?? 9);
 
 const pos = computed(() => props.positions[step.value]);
@@ -61,6 +68,46 @@ const edit = (i: number) => {
     view.value = 'ballot';
 };
 
+function showReceipt(code: string) {
+    receipt.value = code;
+    view.value = 'receipt';
+    for (const k of Object.keys(picks)) picks[k] = [];
+    if (props.mode === 'kiosk') startReset();
+}
+
+async function checkSubmissionStatus() {
+    statusChecking.value = true;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            const response = await fetch(props.statusUrl, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-Election-Id': props.electionId,
+                    'X-Idempotency-Key': props.idempotencyKey,
+                },
+            });
+            if (!response.ok) throw new Error(`Status check failed with HTTP ${response.status}`);
+            const data = (await response.json()) as { status?: string; receipt_code?: string };
+            if (data.status === 'recorded' && data.receipt_code) {
+                showReceipt(data.receipt_code);
+                statusChecking.value = false;
+                return;
+            }
+        } catch {
+            // A status lookup is read-only; retry briefly before asking the voter to check again.
+        }
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
+    }
+    view.value = 'review';
+    statusChecking.value = false;
+    error.value =
+        'We could not confirm a receipt yet. Do not assume your vote was not recorded. Keep this page open and check again; resubmitting uses the same key and cannot count a second ballot.';
+}
+
 const footerHint = computed(() => {
     const rest = props.positions.slice(step.value + 1);
     if (!rest.length) return 'Last position. Next, review your ballot.';
@@ -73,11 +120,41 @@ const footerHint = computed(() => {
 });
 const nameOf = (p: Position, id: string) => p.candidates.find((c) => c.id === id)?.full_name ?? '';
 
+async function markBallotOpened(): Promise<boolean> {
+    if (ballotOpened.value) return true;
+    opening.value = true;
+    openError.value = '';
+    try {
+        const res = await postJson<{ opened?: boolean; message?: string }>(props.openUrl, {});
+        if (res.status === 200 && res.data?.opened) {
+            ballotOpened.value = true;
+            return true;
+        }
+        openError.value = res.data?.message ?? 'We could not confirm that your ballot was opened. Retry while connected.';
+    } catch {
+        openError.value = 'We could not confirm that your ballot was opened. Check your connection and retry.';
+    } finally {
+        opening.value = false;
+    }
+
+    return false;
+}
+
+let openRequest: Promise<boolean> | undefined;
+function retryBallotOpen() {
+    openRequest = markBallotOpened();
+}
+
 async function submit() {
     confirmOpen.value = false;
     if (!connected.value) {
         error.value = 'This kiosk is disconnected. Nothing was sent. Wait for "Connected", then submit again.';
         return;
+    }
+    if (openRequest) await openRequest;
+    if (!ballotOpened.value) {
+        openRequest = markBallotOpened();
+        await openRequest;
     }
     view.value = 'sending';
     error.value = '';
@@ -87,10 +164,11 @@ async function submit() {
         try {
             const res = await postJson<{ receipt_code?: string; message?: string; error?: string }>(props.submitUrl, body);
             if ((res.status === 200 || res.status === 201) && res.data?.receipt_code) {
-                receipt.value = res.data.receipt_code;
-                view.value = 'receipt';
-                for (const k of Object.keys(picks)) picks[k] = []; // forget choices
-                if (props.mode === 'kiosk') startReset();
+                showReceipt(res.data.receipt_code);
+                return;
+            }
+            if (res.status === 401 || res.status === 419) {
+                await checkSubmissionStatus();
                 return;
             }
             if (res.status === 503 && attempt < 2) {
@@ -104,9 +182,7 @@ async function submit() {
             await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
         }
     }
-    error.value =
-        'We could not reach the server, so your vote may not be recorded yet. Check your connection and press Submit again. You will never be counted twice.';
-    view.value = 'review';
+    await checkSubmissionStatus();
 }
 
 let resetTimer: ReturnType<typeof setInterval> | undefined;
@@ -130,6 +206,7 @@ const beforeUnload = (e: BeforeUnloadEvent) => {
 onMounted(() => {
     window.addEventListener('kiosk-connection', onConn);
     window.addEventListener('beforeunload', beforeUnload);
+    openRequest = markBallotOpened();
 });
 onBeforeUnmount(() => {
     window.removeEventListener('kiosk-connection', onConn);
@@ -186,6 +263,13 @@ if (props.mode === 'kiosk') {
         </div>
 
         <main class="mx-auto px-4 pt-5 pb-36" :class="mode === 'kiosk' ? 'max-w-3xl' : 'max-w-md'">
+            <Callout v-if="openError && view !== 'receipt'" tone="warn" title="Ballot opening not confirmed">
+                {{ openError }}
+                <button type="button" class="link mt-2" :disabled="opening || view === 'sending'" @click="retryBallotOpen">
+                    {{ opening ? 'Confirming…' : 'Retry confirmation' }}
+                </button>
+            </Callout>
+
             <!-- Ballot: one position per step -->
             <template v-if="view === 'ballot' && pos">
                 <div class="text-ink-3 flex items-center justify-between text-sm">
@@ -341,10 +425,19 @@ if (props.mode === 'kiosk') {
                 <template v-else>
                     <button
                         class="btn-primary h-14 w-full text-base"
-                        :disabled="view === 'sending' || (mode === 'kiosk' && !connected)"
+                        :disabled="view === 'sending' || statusChecking || (mode === 'kiosk' && !connected)"
                         @click="confirmOpen = true"
                     >
                         {{ view === 'sending' ? 'Recording your vote…' : 'Submit ballot' }}
+                    </button>
+                    <button
+                        v-if="error"
+                        type="button"
+                        class="link mx-auto py-1 text-[15px]"
+                        :disabled="statusChecking"
+                        @click="checkSubmissionStatus"
+                    >
+                        {{ statusChecking ? 'Checking submission status…' : 'Check submission status' }}
                     </button>
                     <button class="link mx-auto flex items-center gap-1 py-1 text-[15px]" :disabled="view === 'sending'" @click="edit(0)">
                         <ChevronLeft class="size-4" />Change a choice

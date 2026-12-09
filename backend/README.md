@@ -5,6 +5,12 @@ Election management and voting system of the ELECOM, CMU Supreme Student Council
 - One student, one counted ballot (database constraint + one transaction).
 - Ballots are anonymous: nothing links a ballot to a student, not even for administrators.
 - A receipt is shown only after the vote is committed.
+- If a submit response is lost, the voter can safely retry with the same idempotency key or check for a committed receipt; neither path exposes ballot choices.
+- Ballots opened before their channel closes may be submitted during the election's configured grace period.
+- Voting opens only after all seven readiness checks pass: qualified candidates for every position, frozen voter list, polling officers assigned, two active result certifiers, locked ballot, passing test ballot, and passing email-service check. The test ballot uses the real submission path inside a transaction that rolls back all temporary voting records.
+- On-site voting can be paused, resumed, extended, or closed independently at each polling place. A local pause does not stop another college or remote voting; a local early close preserves the configured grace period for already-open ballots.
+- The live tally is off by default. Enabling it requires two distinct `tally.publish` staff accounts; public snapshots use shuffled labels and refresh every 30 minutes. Recovery mode suspends ballot and on-site voting until one controller confirms reconciliation and a second controller approves reopening.
+- **Demo limitation:** recovery mode is started manually after a simulated restore. The checkbox records operator confirmation; it does not verify a backup restore or reconciliation evidence, and these actions do not yet require a fresh emailed reconfirmation code. Integrate and verify those controls before production use.
 - Every important action goes to an append-only audit log.
 
 ## Set up on Windows with XAMPP
@@ -53,6 +59,7 @@ Every staff account uses the password **`Ehalalan#2027`**, then a 6-digit code (
 
 Students sign in at `/vote` with a student ID. About 60% of the 1,982 seeded students are activated, for example `2023-00116`. Find more with `php artisan tinker`:
 `App\Models\Voter::whereNotNull('activated_at')->value('student_id')`.
+Polling officers are seeded for every college with the shared development password; use `polling.<college-code>@ehalalan.test` (for example, `polling.ca@ehalalan.test`) for the corresponding polling place.
 
 ## Demo commands
 
@@ -69,7 +76,7 @@ A full demo: `demo-stage voting` → vote as a student and on a kiosk → `simul
 
 ## Kiosks
 
-A system administrator registers a device in **Voting › Kiosk devices** and opens the one-time pairing link on that device. Only paired devices can open `/onsite`. The polling officer issues a 6-digit code in **Voting › On-site check-in**.
+A system administrator registers a device in **Voting › Kiosk devices** and opens the one-time pairing link on that device. Only paired devices can open `/onsite`. Assign active officers in **Voting › Polling places**; an officer can serve only their assigned college. At first check-in, the officer sets a six-digit screen PIN after the normal staff password and emailed-code sign-in. The PIN is stored as a password hash, five failed attempts require a full sign-in, and **Lock screen** protects the officer page when handing off the desk.
 
 ## Tests and checks
 

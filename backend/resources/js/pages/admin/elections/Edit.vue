@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import PageHeader from '@/components/ehalalan/PageHeader.vue';
+import { useShared } from '@/composables/useShared';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { toLocalInput } from '@/lib/format';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 
 defineOptions({ layout: AdminLayout });
 type P = { id: string; title: string; seats: number; max_votes: number | null; college: string | null; sort_order: number; candidates_count: number };
 const props = defineProps<{ election: Record<string, any>; positions: P[]; colleges: { code: string; name: string }[] }>();
 const e = props.election;
+const { can } = useShared();
 const form = useForm({
     name: e.name,
     scope: e.scope,
@@ -16,6 +18,7 @@ const form = useForm({
     start_at: toLocalInput(e.start_at),
     end_at: toLocalInput(e.end_at),
     onsite_end_at: toLocalInput(e.onsite_end_at),
+    grace_minutes: Number(e.grace_minutes ?? 10),
     online_enabled: !!e.online_enabled,
     onsite_enabled: !!e.onsite_enabled,
     electronic_ballot_enabled: !!e.electronic_ballot_enabled,
@@ -32,7 +35,9 @@ const update = (p: P, field: 'sort_order' | 'seats', value: number) =>
 
 <template>
     <Head :title="e.name" />
-    <PageHeader :title="e.name" :crumbs="[{ label: 'Info' }, { label: 'Elections', href: '/admin/elections' }, { label: e.name }]" />
+    <PageHeader :title="e.name" :crumbs="[{ label: 'Info' }, { label: 'Elections', href: '/admin/elections' }, { label: e.name }]">
+        <template #actions><Link v-if="can('voting.view')" :href="`/admin/elections/${e.id}/preview`" class="btn-secondary">Preview ballot</Link></template>
+    </PageHeader>
     <div class="grid gap-5 xl:grid-cols-[380px_1fr]">
         <form class="card card-pad space-y-4 self-start" @submit.prevent="form.put(`/admin/elections/${e.id}`, { preserveScroll: true })">
             <h2 class="font-semibold">Settings</h2>
@@ -46,6 +51,11 @@ const update = (p: P, field: 'sort_order' | 'seats', value: number) =>
             <div>
                 <label class="label" for="o">On-site closes (optional)</label
                 ><input id="o" v-model="form.onsite_end_at" type="datetime-local" class="input" />
+            </div>
+            <div>
+                <label class="label" for="g">Grace period after close (minutes)</label>
+                <input id="g" v-model.number="form.grace_minutes" type="number" min="0" max="60" class="input" required />
+                <p class="text-ink-3 mt-1 text-xs">Only voters who opened their ballot before closing can submit during this time.</p>
             </div>
             <div class="space-y-2 text-sm">
                 <label class="flex items-center gap-2"

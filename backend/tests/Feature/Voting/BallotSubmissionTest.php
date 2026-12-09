@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Voting\Services\VotingControl;
 use App\Models\AuditLog;
 use App\Models\Ballot;
 use App\Models\BallotSelection;
@@ -8,6 +9,7 @@ use App\Models\VoteReceipt;
 use App\Models\VoterParticipation;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 // TC-06: eligible ballot accepted, one ballot saved, voter marked, receipt shown (FR-20, FR-23..27).
@@ -73,6 +75,129 @@ it('returns the original receipt for a retried idempotency key, even after the s
     $retry = $this->postJson('/ballot/submit', ['idempotency_key' => $key, 'selections' => validSelections($e)])->assertOk()->json();
 
     expect($retry['receipt_code'])->toBe($first)->and($retry['replayed'])->toBeTrue()->and(Ballot::count())->toBe(1);
+});
+
+it('reports a committed receipt through the read-only status check after the voter session ends', function () {
+    $e = openElection();
+    $v = voter();
+    $key = (string) Str::uuid();
+    $headers = ['X-Election-Id' => $e['election']->id, 'X-Idempotency-Key' => $key];
+
+    $this->withHeaders($headers)->getJson('/ballot/status')
+        ->assertOk()->assertExactJson(['status' => 'unknown']);
+
+    $receipt = $this->actingAs($v, 'voter')
+        ->postJson('/ballot/submit', ['idempotency_key' => $key, 'selections' => validSelections($e)])
+        ->assertCreated()->json('receipt_code');
+
+    $status = $this->withHeaders($headers)->getJson('/ballot/status')
+        ->assertOk()->assertExactJson(['status' => 'recorded', 'receipt_code' => $receipt]);
+
+    expect($status->headers->get('Cache-Control'))->toContain('no-store');
+});
+
+it('allows a ballot opened before closing to submit within its configured grace period', function () {
+    $e = openElection(['end_at' => now()->addMinute(), 'grace_minutes' => 10]);
+    $v = voter();
+    $key = (string) Str::uuid();
+
+    $this->actingAs($v, 'voter')->get('/ballot')->assertOk();
+    $this->actingAs($v, 'voter')->postJson('/ballot/open')
+        ->assertOk()->assertJson(['opened' => true]);
+
+    $this->travel(2)->minutes();
+
+    $this->actingAs($v, 'voter')->get('/ballot')->assertOk();
+    $this->actingAs($v, 'voter')->postJson('/ballot/submit', [
+        'idempotency_key' => $key,
+        'selections' => validSelections($e),
+    ])->assertCreated();
+
+    expect(Ballot::count())->toBe(1);
+});
+
+it('does not reopen a ballot after closing or extend its original opening time', function () {
+    $e = openElection(['end_at' => now()->addMinute(), 'grace_minutes' => 10]);
+    $v = voter();
+    $key = (string) Str::uuid();
+
+    $sessionKey = "ballot.opened.online.{$e['election']->id}";
+    $this->actingAs($v, 'voter')->postJson('/ballot/open')->assertOk()->assertJson(['opened' => true]);
+    $openedAt = $this->app['session.store']->get($sessionKey);
+    $this->travel(9)->minutes();
+    $this->actingAs($v, 'voter')->postJson('/ballot/open')->assertOk()->assertJson(['opened' => true]);
+    $originalOpen = $this->app['session.store']->get($sessionKey);
+
+    $this->travel(2)->minutes();
+    $this->actingAs($v, 'voter')->postJson('/ballot/submit', [
+        'idempotency_key' => $key,
+        'selections' => validSelections($e),
+    ])->assertStatus(403)->assertJson(['error' => 'voting_closed']);
+
+    expect(Ballot::count())->toBe(0)->and($originalOpen)->toBe($openedAt);
+});
+
+it('does not allow a ballot to be opened or submitted after closing without an earlier opening', function () {
+    $e = openElection(['end_at' => now()->subMinute(), 'grace_minutes' => 10]);
+    $v = voter();
+
+    $this->actingAs($v, 'voter')->get('/ballot')->assertStatus(403);
+    $this->actingAs($v, 'voter')->postJson('/ballot/open')->assertStatus(403)->assertJson(['error' => 'voting_closed']);
+    $this->actingAs($v, 'voter')->postJson('/ballot/submit', [
+        'idempotency_key' => (string) Str::uuid(),
+        'selections' => validSelections($e),
+    ])->assertStatus(403)->assertJson(['error' => 'voting_closed']);
+
+    expect(Ballot::count())->toBe(0);
+});
+
+it('allows an opened ballot to use its grace period after staff closes voting early', function () {
+    $e = openElection(['end_at' => now()->addHour(), 'onsite_end_at' => now()->addHours(2), 'grace_minutes' => 10]);
+    $v = voter();
+    $this->travelTo(now()->startOfSecond());
+    $this->actingAs($v, 'voter')->postJson('/ballot/open')->assertOk();
+    $openedAt = $this->app['session.store']->get("ballot.opened.online.{$e['election']->id}");
+
+    app(VotingControl::class)->act($e['election'], 'close', 'Emergency closure', staff('chief_commissioner'));
+
+    $this->travel(2)->minutes();
+    $closedElection = $e['election']->fresh();
+    expect($openedAt)->not->toBeNull()
+        ->and($closedElection->status->value)->toBe('closed')
+        ->and($closedElection->gracePeriodOpen('online', Carbon::parse($openedAt)))->toBeTrue();
+
+    $this->actingAs($v, 'voter')->postJson('/ballot/submit', [
+        'idempotency_key' => (string) Str::uuid(),
+        'selections' => validSelections($e),
+    ])->assertCreated();
+
+    expect(Ballot::count())->toBe(1)
+        ->and($closedElection->onsite_end_at->equalTo($closedElection->end_at))->toBeTrue();
+});
+
+it('lets election managers configure a bounded grace period', function () {
+    $election = openElection()['election']->fresh();
+    expect($election->grace_minutes)->toBe(10);
+
+    $data = [
+        'name' => $election->name,
+        'scope' => $election->scope,
+        'college' => $election->college,
+        'start_at' => $election->start_at->toDateTimeString(),
+        'end_at' => $election->end_at->toDateTimeString(),
+        'onsite_end_at' => null,
+        'grace_minutes' => 15,
+        'online_enabled' => true,
+        'onsite_enabled' => true,
+        'electronic_ballot_enabled' => true,
+        'is_mock' => true,
+    ];
+
+    actingAsStaff(staff('system_admin'))->put("/admin/elections/{$election->id}", $data)->assertSessionHas('success');
+    expect($election->fresh()->grace_minutes)->toBe(15);
+
+    $data['grace_minutes'] = 61;
+    actingAsStaff(staff('system_admin'))->put("/admin/elections/{$election->id}", $data)->assertSessionHasErrors('grace_minutes');
 });
 
 // FR-25: server-side validation of every selection.

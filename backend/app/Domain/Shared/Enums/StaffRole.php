@@ -30,16 +30,16 @@ enum StaffRole: string
     {
         $elecom = [
             'info.manage', 'candidacy.screen', 'candidacy.publish', 'candidacy.materials',
-            'registry.view', 'registry.corrections', 'voting.control', 'tally.view', 'tally.canvass',
+            'registry.view', 'registry.corrections', 'voting.view', 'voting.manage', 'polling.manage', 'voting.control', 'tally.view', 'tally.canvass',
             'tally.paper', 'records.audit', 'records.cases', 'records.archive', 'elections.manage',
         ];
 
         return match ($this) {
             self::SystemAdmin => ['registry.import', 'registry.view', 'admin.users', 'admin.settings', 'admin.backups', 'admin.kiosks', 'records.audit', 'records.archive', 'elections.manage'],
-            self::ChiefCommissioner => [...$elecom, 'calendar.override', 'registry.corrections.frozen', 'voting.control.critical', 'tally.certify'],
-            self::CanvassingHead => [...$elecom],
+            self::ChiefCommissioner => [...$elecom, 'calendar.override', 'registry.corrections.frozen', 'voting.control.critical', 'voting.approve', 'tally.certify', 'tally.publish'],
+            self::CanvassingHead => [...$elecom, 'voting.approve', 'tally.certify', 'tally.publish'],
             self::ElecomOfficer => $elecom,
-            self::CollegeRep => ['registry.view', 'registry.activate', 'registry.corrections', 'tally.view'],
+            self::CollegeRep => ['registry.view', 'registry.activate', 'registry.corrections', 'voting.view', 'polling.manage', 'tally.view'],
             self::PollingOfficer => ['polling.checkin'],
             self::PartyRep => ['party.manage'],
         };

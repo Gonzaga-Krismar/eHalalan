@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Shared\Services\Audit;
+use App\Domain\Voting\Services\BallotBuilder;
 use App\Http\Controllers\Controller;
 use App\Models\College;
 use App\Models\Election;
@@ -44,8 +45,39 @@ class ElectionController extends Controller
         ]);
     }
 
+    public function preview(Request $request, Election $election, BallotBuilder $builder)
+    {
+        $validated = $request->validate([
+            'college' => ['nullable', 'string', 'exists:colleges,code'],
+        ]);
+        $colleges = College::query()->orderBy('sort_order')->get(['code', 'name']);
+        $requestedCollege = $validated['college'] ?? null;
+        $userCollege = $request->user()?->college;
+
+        if ($userCollege !== null) {
+            abort_if($requestedCollege !== null && $requestedCollege !== $userCollege, 403);
+            abort_if($election->scope === 'college' && $election->college !== $userCollege, 403);
+            $selectedCollege = $userCollege;
+            $colleges = $colleges->where('code', $userCollege)->values();
+        } elseif ($election->scope === 'college') {
+            abort_if($requestedCollege !== null && $requestedCollege !== $election->college, 403);
+            $selectedCollege = $election->college;
+            $colleges = $colleges->where('code', $selectedCollege)->values();
+        } else {
+            $selectedCollege = $requestedCollege ?? $colleges->first()?->code;
+        }
+
+        return Inertia::render('admin/elections/Preview', [
+            'election' => $election->only(['id', 'name', 'scope', 'college']),
+            'colleges' => $colleges,
+            'selectedCollege' => $selectedCollege,
+            'positions' => $builder->buildForCollege($election, $selectedCollege),
+        ]);
+    }
+
     public function update(Request $request, Election $election)
     {
+        $election->assertBallotUnlocked();
         $election->update($this->validated($request));
         Audit::log("Updated election settings for {$election->name}", 'info', $election);
         Cache::increment('public_cache_version');
@@ -55,6 +87,7 @@ class ElectionController extends Controller
 
     public function storePosition(Request $request, Election $election)
     {
+        $election->assertBallotUnlocked();
         $p = $election->positions()->create($this->position($request));
         Audit::log("Added position {$p->title}", 'info', $p);
 
@@ -63,6 +96,7 @@ class ElectionController extends Controller
 
     public function updatePosition(Request $request, Position $position)
     {
+        $position->election->assertBallotUnlocked();
         $position->update($this->position($request));
         Audit::log("Updated position {$position->title}", 'info', $position);
 
@@ -71,6 +105,7 @@ class ElectionController extends Controller
 
     public function destroyPosition(Position $position)
     {
+        $position->election->assertBallotUnlocked();
         abort_if($position->candidates()->exists(), 409, 'This position already has candidates.');
         Audit::log("Removed position {$position->title}", 'info', $position);
         $position->delete();
@@ -105,6 +140,7 @@ class ElectionController extends Controller
             'start_at' => ['required', 'date'],
             'end_at' => ['required', 'date', 'after:start_at'],
             'onsite_end_at' => ['nullable', 'date', 'after:start_at'],
+            'grace_minutes' => ['sometimes', 'required', 'integer', 'between:0,60'],
             'online_enabled' => ['boolean'],
             'onsite_enabled' => ['boolean'],
             'electronic_ballot_enabled' => ['boolean'],

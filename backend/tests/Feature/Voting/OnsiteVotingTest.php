@@ -21,15 +21,15 @@ it('issues a single-use on-site code, refuses voters who already voted, and scop
     $officer = staff('polling_officer');
     $v = voter(['email' => null, 'activated_at' => null, 'email_verified_at' => null]); // never activated: still allowed on-site (FR-22)
 
-    $code = actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->assertCreated()->json('code');
+    $code = actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->assertCreated()->json('code');
     expect($code)->toMatch('/^\d{6}$/')->and(LoginCode::first()->code_hash)->not->toBe($code)->and(LoginCode::first()->code_hint)->toBe(substr($code, -3));
 
-    actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => '2099-00000'])->assertStatus(404);
-    actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => voter(['college' => 'CAS'])->student_id])->assertStatus(403);
+    actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => '2099-00000'])->assertStatus(404);
+    actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => voter(['college' => 'CAS'])->student_id])->assertStatus(403);
     $this->actingAs(voter(), 'voter')->postJson('/ballot/submit', ['idempotency_key' => (string) Str::uuid(), 'selections' => validSelections($e)]);
     $voted = VoterParticipation::first()->student_id;
     $this->app['auth']->forgetGuards();
-    actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $voted])->assertStatus(409);
+    actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => $voted])->assertStatus(409);
 });
 
 // TC-13: on-site and remote share the one-vote constraint.
@@ -38,7 +38,7 @@ it('lets a student vote on-site once and blocks a later remote ballot', function
     [$device, $token] = kiosk();
     $officer = staff('polling_officer');
     $v = voter();
-    $code = actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
+    $code = actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
     $this->app['auth']->forgetGuards();
 
     $this->withCookie(EnsureKiosk::COOKIE, $token)->post('/onsite/start', ['student_id' => $v->student_id, 'code' => $code])->assertRedirect('/onsite/ballot');
@@ -51,6 +51,32 @@ it('lets a student vote on-site once and blocks a later remote ballot', function
     // Remote attempt for the same student.
     $this->actingAs($v, 'voter')->postJson('/ballot/submit', ['idempotency_key' => (string) Str::uuid(), 'selections' => validSelections($e)])->assertStatus(409);
     expect(Ballot::count())->toBe(1);
+});
+
+it('keeps an on-site ballot session valid through its grace period after the kiosk timeout', function () {
+    $e = openElection([
+        'end_at' => now()->addMinutes(5),
+        'onsite_end_at' => now()->addMinutes(5),
+        'grace_minutes' => 10,
+    ]);
+    [, $token] = kiosk();
+    $officer = staff('polling_officer');
+    $v = voter();
+    $code = actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
+    $this->app['auth']->forgetGuards();
+
+    $this->withCookie(EnsureKiosk::COOKIE, $token)->post('/onsite/start', ['student_id' => $v->student_id, 'code' => $code])->assertRedirect('/onsite/ballot');
+    $this->withCookie(EnsureKiosk::COOKIE, $token)->get('/onsite/ballot')->assertOk();
+    $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/ballot/open')->assertOk()->assertJson(['opened' => true]);
+
+    $this->travel(13)->minutes();
+
+    $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/ballot/submit', [
+        'idempotency_key' => (string) Str::uuid(),
+        'selections' => validSelections($e),
+    ])->assertCreated();
+
+    expect(Ballot::count())->toBe(1)->and(VoterParticipation::first()->channel)->toBe('onsite');
 });
 
 it('refuses /onsite on unregistered devices and resets the kiosk after a ballot', function () {
@@ -72,9 +98,9 @@ it('expires on-site codes and lets the officer cancel a waiting code', function 
     [, $token] = kiosk();
     $officer = staff('polling_officer');
     $v = voter();
-    $code = actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
+    $code = actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
     $record = LoginCode::first();
-    actingAsStaff($officer)->post("/admin/polling/codes/{$record->id}/cancel")->assertSessionHas('success');
+    actingAsPollingOfficer($officer)->post("/admin/polling/codes/{$record->id}/cancel")->assertSessionHas('success');
     expect($record->fresh()->status)->toBe('cancelled');
     $this->app['auth']->forgetGuards();
     $this->withCredentials()->withCookie(EnsureKiosk::COOKIE, $token)->postJson('/onsite/start', ['student_id' => $v->student_id, 'code' => $code])->assertStatus(401);
@@ -86,7 +112,7 @@ it('confines kiosk sessions to the on-site ballot, its polling place and a time 
     $officer = staff('polling_officer');
     $v = voter();
     $issue = function () use ($officer, $v) {
-        $code = actingAsStaff($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
+        $code = actingAsPollingOfficer($officer)->postJson('/polling/codes', ['student_id' => $v->student_id])->json('code');
         $this->app['auth']->forgetGuards();
 
         return $code;

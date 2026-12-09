@@ -20,11 +20,12 @@ class OnsiteCodes
 
     public function lookup(User $officer, Election $election, string $studentId): Voter
     {
+        $this->assertAssignedOfficer($officer);
         $voter = Voter::query()->find(strtoupper(trim($studentId)));
         if (! $voter || ! $voter->isEligible()) {
             throw new DomainError('not_eligible', 'This student ID is not on the approved voter list.', 404);
         }
-        if ($officer->college && $officer->college !== $voter->college) {
+        if ($officer->college !== $voter->college) {
             throw new DomainError('wrong_polling_place', "This student votes at the {$voter->college} polling place.", 403);
         }
 
@@ -34,10 +35,11 @@ class OnsiteCodes
     /** @return array{0: LoginCode, 1: string} */
     public function issue(User $officer, Election $election, string $studentId): array
     {
-        if (! $election->channelOpen('onsite')) {
-            throw new DomainError('voting_closed', 'On-site voting is not open right now.', 403);
-        }
+        $this->assertNotRecovering($election);
         $voter = $this->lookup($officer, $election, $studentId);
+        if (! $election->channelOpen('onsite', $voter->college)) {
+            throw new DomainError('voting_closed', 'On-site voting is not open at this polling place right now.', 403);
+        }
         if ($voter->hasVoted($election)) {
             Audit::log("On-site code refused, {$voter->student_id} already voted", 'voting', $voter, 'rejected');
             throw new DomainError('already_voted', 'This student has already voted.', 409);
@@ -51,6 +53,7 @@ class OnsiteCodes
 
     public function cancel(User $officer, LoginCode $code): void
     {
+        $this->assertAssignedOfficer($officer);
         if ($code->issued_by !== $officer->id && ! $officer->can('voting.control')) {
             throw new DomainError('forbidden', 'You can only cancel codes you issued.', 403);
         }
@@ -63,6 +66,7 @@ class OnsiteCodes
 
     public function reportMismatch(User $officer, Election $election, string $studentId, string $details): Incident
     {
+        $this->assertAssignedOfficer($officer);
         $incident = Incident::query()->create([
             'election_id' => $election->id,
             'type' => 'technical_incident',
@@ -82,7 +86,8 @@ class OnsiteCodes
     /** Kiosk side: student enters ID + code. Returns the voter to sign in for this one ballot. */
     public function redeem(KioskDevice $device, Election $election, string $studentId, string $code): Voter
     {
-        if (! $election->channelOpen('onsite')) {
+        $this->assertNotRecovering($election);
+        if (! $election->channelOpen('onsite', $device->college)) {
             throw new DomainError('voting_closed', 'On-site voting is not open right now.', 403);
         }
         $voter = Voter::query()->find(strtoupper(trim($studentId)));
@@ -101,5 +106,19 @@ class OnsiteCodes
         Audit::log('On-site ballot started at kiosk '.$device->name, 'voting', null, 'success', [], $voter);
 
         return $voter;
+    }
+
+    private function assertNotRecovering(Election $election): void
+    {
+        if ($election->recovery_mode) {
+            throw new DomainError('recovery', 'On-site voting is temporarily closed while the election is in recovery mode.', 423);
+        }
+    }
+
+    private function assertAssignedOfficer(User $officer): void
+    {
+        if (! $officer->is_active || ! $officer->hasRole('polling_officer') || ! $officer->college) {
+            throw new DomainError('unassigned_officer', 'An active, assigned polling officer is required for this action.', 403);
+        }
     }
 }

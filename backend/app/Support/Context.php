@@ -44,6 +44,8 @@ class Context
             'college' => $e->college,
             'status' => $e->status->value,
             'status_label' => $e->status->label(),
+            'recovery_mode' => $e->recovery_mode,
+            'live_tally_status' => $e->live_tally_status,
             'is_mock' => $e->is_mock,
             'start_at' => $e->start_at->toIso8601String(),
             'end_at' => $e->end_at->toIso8601String(),
